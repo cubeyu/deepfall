@@ -293,7 +293,8 @@ final class AudioWatch {
 final class HoldTimer {
     let seconds: Double
     var fire: () -> Void = {}
-    private var timer: Timer?, armed = false, inside = false
+    private var timer: Timer?, inside = false
+    private(set) var armed = false
     init(_ seconds: Double) { self.seconds = seconds }
     func start() { armed = true; schedule() }
     func cancel() { armed = false; schedule() }
@@ -387,6 +388,7 @@ final class Deepfall: NSObject, NSApplicationDelegate {
     var mouse: Bool? { didSet { settings.changed() } }
     var flash: Timer?
     let bubble = HoldTimer(24)
+    private let borrowHint = HoldTimer(2)
     // The length of the recording being transcribed, in bytes of 16 kHz 16-bit audio.
     var pendingBytes = 0
     var previous: NSRunningApplication?
@@ -548,6 +550,7 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         closeButton.isHidden = true
         surface.hover = { [weak self] inside in self?.closeButton.isHidden = !inside; self?.bubble.hover(inside) }
         bubble.fire = { [weak self] in self?.closeReply() }
+        borrowHint.fire = { [weak self] in self?.render() }
         button(send, "arrow.up.circle.fill", "发送，换行用 ⇧ 回车", #selector(submit), blue)
         button(mic, "mic", "开启连续语音", #selector(toggleVoice), blue)
         for (scroll, text) in [(box, input as NSTextView), (transcript, caption), (drawer, log)] {
@@ -929,6 +932,7 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         guard on != borrowing else { return }
         borrowing = on
         if on {
+            borrowHint.start()
             hidden = false
             let mask: NSEvent.EventTypeMask = [.mouseMoved, .scrollWheel, .leftMouseDown, .rightMouseDown, .otherMouseDown,
                                                 .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]
@@ -996,6 +1000,7 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         else if !on, let awake { ProcessInfo.processInfo.endActivity(awake); self.awake = nil }
     }
     private func suspendForLock() {
+        borrowHint.cancel()
         borrow(false)
         if phase == "active" || phase == "stopping" || yieldId != nil { emit("pause"); lockPaused = true }
         keepAwake(false)
@@ -1594,7 +1599,7 @@ final class Deepfall: NSObject, NSApplicationDelegate {
             tray.button?.toolTip = yieldId == nil ? "Deepfall  " + shortcut : idleLabel
             if wasYielding && phase == "ready" && !hidden { say(tr("你停手了，我接着弄"), seconds: 3) }
             detail = data["detail"] as? String ?? ""
-            if phase != "active" { beat = "" }
+            if phase != "active" { beat = ""; borrowHint.cancel() }
             if phase != "ready" { finished = false }
         case "reply", "error":
             bubble.cancel()
@@ -1813,7 +1818,7 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         let fit = { (zh: CGFloat, en: CGFloat) in Lang.english ? en : zh }
         let compact: CGFloat = (editing ? (running ? fit(270, 304) : fit(232, 264)) : (running ? (beating ? fit(400, 480) : fit(256, 304)) : fit(188, 228))) + (marking ? 64 : 0)
         // A notice or the handoff line is shown whole: the bar widens for it instead of cutting it off.
-        let aside = borrowing ? tr("借一下你的鼠标，你一动我就停") : yieldId != nil ? idleLabel : notice
+        let aside = phase == "active" && (borrowing || borrowHint.armed) ? tr("借一下你的鼠标，你一动我就停") : yieldId != nil ? idleLabel : notice
         let said = ceil((aside as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 11 * z, weight: .medium)]).width / z)
         let width: CGFloat = max(tracing ? 400 : 0, showText ? 306 : aside.isEmpty ? compact
             : min(fit(520, 700), max(yieldId != nil ? 276 : 292, said + (beating ? 275 : running ? 215 : 160))))

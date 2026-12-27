@@ -108,7 +108,7 @@ namespace Deepfall
         public JArray Blocked = new JArray();
         public bool Animations = true;
         public bool MouseAllowed = true;
-        bool borrowing, globalPause;
+        bool borrowing, borrowHint, globalPause;
         // The runtime's preparation or a failure to start, until the host answers: shown with cancel and retry on the account page.
         public FormattableString? Prep;
         bool Working => phase == "active" || phase == "stopping" || phase == "blocked" || yieldId != null;
@@ -177,7 +177,7 @@ namespace Deepfall
             // Beside the pet, a card that grows or moves to another monitor's scale is placed again; one with nothing left to show goes.
             SizeChanged += (_, __) => Anchor();
             Deactivated += (_, __) => Render();
-            finished.Tick += (_, __) => { finished.Stop(); if (receipt && notice != null) { notice = null; Render(); } };
+            finished.Tick += (_, __) => { finished.Stop(); if (receipt) notice = null; borrowHint = false; Render(); };
             tick.Tick += (_, __) => Render();
             host.Message += OnMessage;
             host.Failed += text => { Down(); Say($"{text} 可在托盘菜单里点「重启后台」。", true); Prep = text; settings?.Prep(); };
@@ -187,7 +187,11 @@ namespace Deepfall
             hotkey.Pressed += OnHotkey;
             hotkey.External += TakeOver;
             // Locking the screen pauses a running task, as on the Mac.
-            SystemEvents.SessionSwitch += (_, e) => { if (e.Reason == SessionSwitchReason.SessionLock && Working) host.Send(new { action = "pause" }); };
+            SystemEvents.SessionSwitch += (_, e) => {
+                if (e.Reason != SessionSwitchReason.SessionLock || !Working) return;
+                host.Send(new { action = "pause" });
+                Dispatcher.BeginInvoke(new Action(() => { ClearBorrowHint(); Render(); }));
+            };
             // Following Windows: its light or dark switch for apps arrives as a general preference change.
             SystemEvents.UserPreferenceChanged += (_, e) => { if (e.Category == UserPreferenceCategory.General) Dispatcher.BeginInvoke(new Action(ApplyTheme)); };
             new DispatcherTimer(TimeSpan.FromMilliseconds(80), DispatcherPriority.Background, (_, __) => WatchInput(), Dispatcher).Start();
@@ -362,7 +366,7 @@ namespace Deepfall
                     if (id != yieldId) { yieldId = id; lastActivity = clock.Elapsed.TotalSeconds; }
                     phase = (string?)m["phase"] ?? phase; detail = (string?)m["detail"] ?? detail; target = (string?)m["target"] ?? target; yields = (int?)m["yields"] ?? 0;
                     if (!Working) target = null;
-                    if (phase != "active") Borrow(false);
+                    if (phase != "active") { ClearBorrowHint(); Borrow(false); }
                     if (phase == "ready" || phase == "off") globalPause = false;
                     if (phase != "active") { tick.Stop(); started = null; } else if (!tick.IsEnabled) { started ??= clock.Elapsed.TotalSeconds; tick.Start(); }
                     notice = null;
@@ -438,7 +442,7 @@ namespace Deepfall
             var t = (int)(clock.Elapsed.TotalSeconds - (started ?? 0));
             FormattableString time = t < 60 ? $"{t} 秒" : (FormattableString)$"{t / 60} 分 {t % 60:00} 秒";
             hint.Text = Lang.T(phase != "active" || started == null ? $"点击打字，或按 {prefs.Hotkey} 说话" : steps > 0 ? $"第 {steps} 步 · 已用 {time}" : (FormattableString)$"已用 {time}");
-            status.Text = borrowing ? Lang.Of("借一下你的鼠标，你一动我就停") : (listening ?? aside) is string now ? Lang.Of(now) : notice != null ? Lang.T(notice) : busy ? detail : "";
+            status.Text = phase == "active" && (borrowing || borrowHint) ? Lang.Of("借一下你的鼠标，你一动我就停") : (listening ?? aside) is string now ? Lang.Of(now) : notice != null ? Lang.T(notice) : busy ? detail : "";
             // The dot speaks the Mac's language: cyan listening, blue breathing at work, amber aside, warm on a problem.
             var warn = listening == null && aside == null && notice != null && warned;
             Look.Use(status, TextBlock.ForegroundProperty, warn ? Look.Warm : Look.Dim);
@@ -523,11 +527,13 @@ namespace Deepfall
         public bool CanStop => Working || phase == "paused";
 
         // ---- yielding to the user's own keyboard and mouse ----
+        void ClearBorrowHint() { if (borrowHint) { borrowHint = false; finished.Stop(); } }
         void Borrow(bool on)
         {
             if (borrowing == on) return;
             borrowing = on;
             if (!hotkey.Watch(on) && on) TakeOver();
+            if (on) { borrowHint = true; finished.Stop(); finished.Start(); }
             if (on && !IsVisible) Pop();
             if (!on) lastInput = Native.LastInputTick();
         }
@@ -662,7 +668,7 @@ namespace Deepfall
         // To the settings window open now, which may not be the one that asked.
         public void Tell(FormattableString text) => settings?.Say(text);
         // Without a host: nothing it said still holds, and speech it was to recognise is dropped.
-        void Down() { Borrow(false); CancelVoice(); if (!Queued) trying.done?.TrySetResult(new JObject()); State = new JObject(); speech = hostUp = false; phase = "off"; settings?.Refresh(); }
+        void Down() { ClearBorrowHint(); Borrow(false); CancelVoice(); if (!Queued) trying.done?.TrySetResult(new JObject()); State = new JObject(); speech = hostUp = false; phase = "off"; settings?.Refresh(); }
         public void CancelPrepare() => host.Cancel();
         public void Quit()
         {
