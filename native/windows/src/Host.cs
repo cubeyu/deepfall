@@ -123,7 +123,6 @@ namespace Deepfall
             env["DSH_HOME"] = Paths.Home;
             env["DSH_AGENTS_HOME"] = Path.Combine(Paths.Home, "agents");
             env["DEEPFALL_DATA"] = Paths.Data;
-            env["DEEPFALL_WINDOWS_HELPER"] = Path.Combine(App, @"runtime\cua\dsh-cua-windows.exe");
             // pnpm 11 keeps its store at $PNPM_HOME/store and its metadata cache where pnpm_config_cache_dir says:
             // both inside the data folder, not the shared %LOCALAPPDATA%\pnpm and pnpm-cache.
             env["PNPM_HOME"] = Paths.Pnpm;

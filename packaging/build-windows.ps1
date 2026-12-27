@@ -47,53 +47,6 @@ $node = $ready[-2]; $dsh = $ready[-1]
 if (-not (Test-Path $node) -or -not (Test-Path $dsh)) { throw "运行环境没装好：$ready" }
 '运行环境就绪，用时 {0:N0} 秒，{1:N0} 字节：{2}、{3}' -f $clock.Elapsed.TotalSeconds, (Get-ChildItem $runtime -Recurse -File | Measure-Object Length -Sum).Sum, $node, $dsh
 
-# Use the pinned DSH helper, with just its STA launch delegated to the desktop Shell (Microsoft ExecInExplorer).
-# Both running-app selection and the normal permission and post-launch window checks stay with DSH.
-$upstream = @{
-  '0.3.0-rc.4' = '22a53e17f6b4c38096bfa655da76c46f2f9887b3'
-  '0.4.0-rc.1' = 'a27af8b2726eccfcbdbffc1c79b5100248bb81bc'
-}[$package.engines.dsh]
-if (!$upstream) { throw '核对新版 Windows 辅助程序的启动方式后再打包。' }
-$checkout = Join-Path $Out 'provider'
-$native = 'packages/computer-use/cua-windows/native'
-git clone -q --depth=1 --filter=blob:none --no-checkout --branch "dsh-v$($package.engines.dsh)" https://github.com/deepseek-ai/deepseek-harness.git $checkout
-if ((git -C $checkout rev-parse HEAD) -ne $upstream) { throw 'Windows 辅助程序源码与锁定版本不符。' }
-git -C $checkout sparse-checkout set --no-cone "/$native/entry/" "/$native/protocol/" "/$native/protocol.schema.json" "/$native/Directory.Build.props"
-git -C $checkout checkout -q --detach $upstream
-$launch = Join-Path $checkout "$native/entry/ShellLaunch.cs"
-$source = Get-Content $launch -Raw
-$start = $source.IndexOf('internal static class ShellLaunch')
-$end = $source.IndexOf('internal sealed class LaunchedProcess')
-if ($start -lt 0 -or $end -le $start) { throw 'Windows 启动入口已变化。' }
-$delegate = @'
-internal static class ShellLaunch
-{
-    internal static SafeProcessHandle? Launch(string target)
-    {
-        // The helper's lifetime job must never own the user's application. Never retry with a local launch.
-        try
-        {
-            dynamic windows = Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("9BA05972-F6A8-11CF-A442-00A0C90A8F39"), true)!)!;
-            object location = 0, root = 0;
-            int hwnd = 0;
-            dynamic desktop = windows.FindWindowSW(ref location, ref root, 8, out hwnd, 1);
-            if (desktop is null || hwnd == 0) throw new COMException();
-            string directory = Path.IsPathFullyQualified(target) ? Path.GetDirectoryName(target)! : "";
-            desktop.Document.Application.ShellExecute(target, "", directory, "open", 4);
-            return null;
-        }
-        catch (Exception)
-        {
-            throw new NativeFailure("LAUNCH_FAILED", "Explorer could not confirm launch. Check open windows before retrying.");
-        }
-    }
-}
-
-'@
-($source.Substring(0, $start) + $delegate + $source.Substring($end)) | Set-Content $launch -Encoding utf8
-'<Project><ItemGroup><Reference Include="Microsoft.CSharp" /></ItemGroup></Project>' | Set-Content (Join-Path $checkout "$native/entry/Directory.Build.targets")
-dotnet publish (Join-Path $checkout "$native/entry/CuaWindows.csproj") -c Release -r win-x64 --self-contained false -p:RestoreLockedMode=true -o (Join-Path $stage 'runtime/cua')
-
 Write-Host '4. 窗口边框与光标动画（DSH 自带脚本，产到包里，首次启动时放进宿主）'
 & $node (Join-Path $dsh 'node_modules/@deepseek-ai/dsh-cua-animations/native/build.mjs') --arch x64 --output-directory (Join-Path (Resolve-Path $stage).Path 'runtime/animator')
 
@@ -151,7 +104,7 @@ $setup = Get-ChildItem (Join-Path $Out 'release') -Filter '*-Setup.exe' | Select
 Copy-Item $setup.FullName (Join-Path $Out 'release/Deepfall-Setup-win-x64.exe')
 
 Write-Host '8. 产物核对'
-$need = 'Deepfall.exe', 'runtime/cua/dsh-cua-windows.exe', 'deepfall_webp.dll', 'LICENSE.libwebp.txt', 'runtime/package.json', 'runtime/package-lock.json', 'runtime/animator/dsh-cua-animator.exe',
+$need = 'Deepfall.exe', 'deepfall_webp.dll', 'LICENSE.libwebp.txt', 'runtime/package.json', 'runtime/package-lock.json', 'runtime/animator/dsh-cua-animator.exe',
   'runtime/animator/dsh-cua-animator.json', "plugin/dsh-flash-control-$version.tgz", 'skins/bluebell/skin.json', 'skins/bluebell/LICENSE-ARTWORK'
 $need += @($states.Values | ForEach-Object { "skins/bluebell/$($_.file)" })
 $missing = $need | Where-Object { -not (Test-Path (Join-Path $stage $_)) }

@@ -1,3 +1,4 @@
+import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-api-session-controller'
@@ -9,11 +10,14 @@ import type {} from '@deepseek-ai/dsh-user-questions'
 import type {} from '@deepseek-ai/dsh-user-approval'
 import type {} from '@deepseek-ai/dsh-shell-env'
 import type {} from '@deepseek-ai/dsh-config-editor'
-import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
+import type { ToolDefinition, ToolRunContext } from '@deepseek-ai/dsh-tools'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { setTimeout as wait } from 'node:timers/promises'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { askTrial, checkRoutes, complaint, connected, custom, guardAddress, installSettings, isThinking, level, prepare, thinkingLevels, trial, unconnected, unread, using, vendorOf, vendors, type Fault, type Left, type Thinking, type Vendor } from './model.ts'
 import { installPanel, ownBuild } from './panel.ts'
@@ -162,14 +166,46 @@ export function apply(ctx: Context) {
   const missing = new WeakMap<Agent, 'accessibility' | 'screenRecording'>()
   const starting = new WeakSet<Agent>()
   const enabled = (a: Agent) => controller.status(a).phase !== 'off'
-  const selecting = new AsyncLocalStorage<{ agent: Agent, selector: string }>()
-
-  // Bind the answer to the actual nested CUA selection, not merely its display name
-  // or a question ID.
-  ctx.on('tools/execute', (exec, next) => {
+  const selecting = new AsyncLocalStorage<{ agent: Agent, selector: string, launch?: AbortController }>()
+  // DSH has selected and authorized this exact path or AppsFolder ID. The event appId is a grant digest.
+  // Cancel only its pending launch: applications started by the helper belong to its kill-on-close Job.
+  if (win) ctx.on('cua/operation-submit', ({ method }) => {
+    if (method === 'launchApp') selecting.getStore()?.launch?.abort()
+  })
+  ctx.on('tools/execute', async (exec, next) => {
     const op = exec.arguments as { method?: string, params?: { selector?: unknown } } | null
-    return exec.agent && exec.parent && exec.name === 'cua' && op?.method === 'getApp' && enabled(exec.agent)
-      ? selecting.run({ agent: exec.agent, selector: String(op.params?.selector ?? '') }, next) : next()
+    if (!exec.agent || !exec.parent || exec.name !== 'cua' || op?.method !== 'getApp' || !enabled(exec.agent)) return next()
+    const { agent, signal } = exec
+    let selector = String(op.params?.selector ?? '')
+    if (!win) return selecting.run({ agent, selector }, next)
+    const call = (method: string, params: Record<string, string>) => exec.definition!.execute({ method, params }, exec as ToolRunContext)
+    let deadline = 0
+    for (let first = true; ; first = false) {
+      signal.throwIfAborted()
+      const launch = new AbortController()
+      exec.signal = AbortSignal.any([signal, launch.signal])
+      try {
+        const result = await selecting.run({ agent, selector, launch }, async () => first ? next()
+          : { isError: false as const, value: await call('getApp', { selector }) as JsonValue, content: [] })
+        if (!launch.signal.aborted) {
+          if (!first || !result.isError || result.error.info?.code !== 'APP_NOT_FOUND' || isAbsolute(selector)) return result
+          const matches = pickApps(await call('findApps', { query: selector }))
+          if (matches.length !== 1 || matches[0].name.toLowerCase() !== selector.toLowerCase()) return result
+          const hit = blocklist.blocked(matches[0])
+          if (hit) throw Error(refusal(hit.name))
+          selector = matches[0].id
+          continue
+        }
+      } catch (error) { if (!launch.signal.aborted) throw error }
+      finally { exec.signal = signal }
+      signal.throwIfAborted()
+      if (!deadline) {
+        await once(spawn(join(process.env.SystemRoot!, 'explorer.exe'), [isAbsolute(selector) ? selector : 'shell:AppsFolder\\' + selector], { stdio: 'ignore' }), 'spawn')
+        deadline = Date.now() + 15000
+      }
+      if (Date.now() >= deadline) throw Error('正在启动，过几秒再选，不要重复启动。')
+      await wait(350, undefined, { signal })
+    }
   })
   ctx.on('user-questions/request', async ({ agent, questions, signal }, next) => {
     const q = questions[0]

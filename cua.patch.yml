@@ -27,7 +27,6 @@
           inject: [cuaEnabled]
           disabled: !!js process.platform !== 'win32'
           config:
-            helperPath: !!js process.env.DEEPFALL_WINDOWS_HELPER || undefined
             agentPreset: ptc
             blockSystemInput: true
             progressiveDisclosure: false
