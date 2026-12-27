@@ -41,7 +41,7 @@
           name: '@deepseek-ai/dsh-app-cast'
           inject: [cuaEnabled]
         - id: cua-animations
-          name: '@deepseek-ai/dsh-cua-animations'
+          name: 'dsh-flash-control/animations'
           inject: [cuaEnabled]
           config:
             # #504/#579: 150 ms per pointer flight (was 250); clicks land about 0.09 s sooner, no animation stopped early.

@@ -30,6 +30,7 @@ import { lang, setLang, settle, tongue, tr } from './lang.ts'
 import { appId, dropHelpers, helpers } from './desktop.ts'
 import { win, winGuidance, winHelpers, winOfficeGuidance } from './win.ts'
 
+export { followLanguage } from './lang.ts'
 export const name = 'flash-control'
 export const inject = ['agents', 'tools', 'systemPrompt', 'llm']
 

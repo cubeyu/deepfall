@@ -4,7 +4,16 @@
 export type Lang = 'zh' | 'en'
 let now: Lang = 'zh'
 export const lang = () => now
-export const setLang = (to?: string) => { now = to === 'en' ? 'en' : 'zh' }
+const listeners = new Set<(value: Lang) => void>()
+export function followLanguage(listener: (value: Lang) => void) {
+  listener(now)
+  listeners.add(listener)
+  return () => { listeners.delete(listener) }
+}
+export function setLang(to?: string) {
+  now = to === 'en' ? 'en' : 'zh'
+  for (const listener of listeners) listener(now)
+}
 // The one the open session's rules were written for. Another chosen since starts a clean session at the next line, never mid-task.
 let rules: Lang = 'zh'
 export const tongue = () => rules

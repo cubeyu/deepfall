@@ -1,10 +1,31 @@
+import { createHash } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
+import { existsSync, globSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+// The two native renderers get their labels from the same JS plugin. Build that entry from our locked
+// copy, keeping the executable in the host's original package. No changes to installed DSH files.
+import { buildSync } from 'esbuild'
+let animator = readFileSync('node_modules/@deepseek-ai/dsh-cua-animations/lib/index.js', 'utf8')
+function adapt(pattern, replacement) {
+  const next = animator.replace(pattern, replacement)
+  if (next === animator) throw Error('DSH 的动画提示或接口已变化，请核对蓝框提示。')
+  animator = next
+}
+for (const suffix of ['正在操作', '已暂停', 'is operating', 'is paused'])
+  adapt(`"DeepSeek Harness ${suffix}"`, `"Deepfall ${suffix}"`)
+adapt(/ctx\.inject\(\["settings"\][\s\S]*?\n\s*readLocale\(\);\s*\}\);/, 'ctx.effect(() => followLanguage(applyLocale));')
+adapt('fileURLToPath(new URL("..", import.meta.url))', 'dirname(createRequire(realpathSync(process.argv[1])).resolve("@deepseek-ai/dsh-cua-animations/package.json"))')
+buildSync({
+  stdin: { resolveDir: process.cwd(), contents: `import { followLanguage } from './index.js'
+import { realpathSync } from 'node:fs'
+import { createRequire } from 'node:module'
+${animator}` },
+  outfile: 'lib/animations.js', external: ['./index.js'], bundle: true, minify: true, platform: 'node', format: 'esm', target: 'node24',
+})
+
 // npm pack's prepack on Mac and Windows: pypdf 7.4.2, reportlab 5.2.0 (BSD-3-Clause) and its charset-normalizer 3.5.3 (MIT),
 // all pure Python, beside dfoffice.py, so DSH_OFFICE_LIB imports them with no install. The wheels come from PyPI or a mirror
 // of it, checked against PyPI's SHA-256, cached in node_modules; .gitignore keeps the unpacked copies out of git, and each
 // dist-info carries its license. reportlab's one GPL font, DarkGarden, a sample nothing here uses, is left out.
-import { createHash } from 'node:crypto'
-import { execFileSync } from 'node:child_process'
-import { existsSync, globSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 const cache = 'node_modules/.cache/deepfall-build'
 for (const [name, version, sha, at] of [
   ['pypdf', '7.4.2', '50c057d2928b337757944aff50d9da4f72666381f9f94f3684f490f1380bd3f7', 'packages/22/9e/d1dfa9f3fe72390050fff365c34137aab93f9d46771046fdd33ba0281ada/'],
