@@ -59,7 +59,6 @@ export async function openPanelSession(ctx: Context, own: ToolDefinition[] = [],
   const header = buildSessionHeader(id, { cwd, origin: 'side' })
   const data = new ArraySessionData(checkSessionLog(id, header, undefined, undefined, 'snapshot'), service)
   const handle = await ctx.agents.createFromData(data, {
-    mode: 'create',
     // The existing start command pins Flash before the first turn. No model-switch notices.
     agentOptions: defaults.currentSelection(),
     async setup(agentCtx) {

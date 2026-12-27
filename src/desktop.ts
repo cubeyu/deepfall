@@ -466,7 +466,7 @@ if (!cua.dfGet) { cua.dfGet = cua.getApp; cua.getApp = async (...args) => {
     w.drag = async (from, to, { into, ...options } = {}) => {
       if (!into || into.windowId === id) return drag(from, to, options)
       if (!into.dfRect) throw Error("into 要传 getWindow 得到的目标窗口对象。")
-      const size = async v => options.relative ? { width: 1000, height: 1000 } : v.getScreenshot()
+      const size = async v => options.normalized ? { width: 1000, height: 1000 } : v.getScreenshot()
       const move = async (x, y) => { await w.getAccessibilityTree({ maxDepth: 1 }); await w.performAction("0", "AXWindow.AXPosition.Set", { x, y })
         await dfSettle(async () => { const r = await w.dfRect(); return !!r && Math.abs(r.x - x) < 2 && Math.abs(r.y - y) < 2 }, 1500) }
       await into.dfFront()

@@ -116,7 +116,7 @@ export function installExpLog(ctx: Context, submit: (text: string) => void) {
     const num = (v: unknown) => typeof v === 'number' ? Math.round(v) : undefined
     expLog('cua', {
       method: op?.method, ms, x: num(op?.params?.x), y: num(op?.params?.y),
-      relative: typeof op?.params?.relative === 'boolean' ? op.params.relative : undefined,
+      relative: typeof op?.params?.normalized === 'boolean' ? op.params.normalized : undefined,
       width: num(value?.pixelWidth), height: num(value?.pixelHeight),
       showDiff: op?.params?.showDiff === true, details: op?.params?.details === true,
       code,

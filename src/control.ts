@@ -27,7 +27,7 @@ import { expLog, expOn } from './exp-log.ts'
 import { absentTail, closedTail, pick, snapshot, teachGate, unmark, type Mark, type Teach } from './teach.ts'
 import { win, winCwd, winHelpers, winKilling, winLaunching, winOpen, winPick, winScripting } from './win.ts'
 
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap { 'deepfall-notice': { kind: 'deepfall-notice', form: 'notice', summary: string } }
 }
 
