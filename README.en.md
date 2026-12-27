@@ -36,9 +36,9 @@
 - **Bluebell the desktop pet, or a minimal bar.** Bluebell is an original character who lives on your desktop. She changes pose with each step, sends flowers flying when you rub her head, plays peekaboo at the screen edge and falls asleep after 3 quiet minutes. Prefer something quieter? Right-click her and switch to the minimal bar.
 
 <p align="center">
-  <img src="assets/hero-demo.gif" width="512" alt="Deepfall 0.21 promo preview: after one sentence, the AI pointer filters, sorts and stars rows on a web page, switches to TextEdit and types, creates a card in Contacts, and steps through =SUM formulas cell by cell in a spreadsheet; it also shows Bluebell turning see-through so your mouse stays free, falling asleep after 3 idle minutes, the pet and the minimal bar, and the Windows build">
+  <img src="assets/en-hero.gif" width="720" alt="Screen recording: Deepfall gets one request, sets two filters on an apartment listings page, sorts it by rent, then types the three cheapest into a new TextEdit document">
   <br>
-  <sub>Promo preview, cut from real recordings in a Mac virtual machine, with a clip from a real Windows PC near the end. Sped-up parts are marked top right. The recorder cannot capture the pointer, so it is redrawn from the real action log, as noted bottom left. All demo data is made up; on-screen text is Chinese.</sub>
+  <sub>“Find 2-bedrooms under $2,500, cheapest first. Put the top three in a new TextEdit document.”<br>One request, two apps. Real recording, sped up 5×; the listings are made up.</sub>
 </p>
 
 ## What it can actually do
