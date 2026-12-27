@@ -443,7 +443,7 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         if ["model", "restart", "leave"].contains(action) { cancelVoice(); render() }
         let now = ProcessInfo.processInfo.systemUptime
         if action == "shown", teach, now - teachAt > 600 { teach = false }
-        if teach, action == "submit" || action == "shown" { message["mode"] = "teach"; teachAt = now }
+        if teach, ["submit", "shown", "voice"].contains(action) { message["mode"] = "teach"; teachAt = now }
         // A new line, a stop or the end of the session takes the frame down; a frame for an earlier line never comes back.
         if ["submit", "stop", "pause", "disable"].contains(action) { asks += 1; message["n"] = asks; guide.clear() }
         message["text"] = text

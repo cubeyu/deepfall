@@ -375,7 +375,8 @@ export function apply(ctx: Context) {
     const closed = !session
     if (closed) await settings.set(next)
     else panel.send({ type:'error', text:tr(kept) })
-    await pushState()
+    // Not taken: the panel lets go of the pick as well, or it would ask for it again at the next start.
+    await pushState(closed ? undefined : next.vendor)
     void refresh()
     return closed
   }
@@ -427,7 +428,7 @@ export function apply(ctx: Context) {
       listening?.abort()
       if (action === 'voiceCancel') return
       const run = listening = new AbortController()
-      const heard = await hear(ctx.get('speechToText'), text ?? '', run.signal, restarting ? tr('正在重启，等几秒再说一次。') : await over() ?? await listener() ?? await inUse().then(v => v ? tr('{模型} 不带语音识别，先打字吧。', { 模型: v.brand }) : nobody()))
+      const heard = await hear(ctx.get('speechToText'), text ?? '', run.signal, !changed ? tr('没换成，这句也没发出去。等手上这件停稳，再说一遍。') : restarting ? tr('正在重启，等几秒再说一次。') : await over(changesMode(mode)) ?? await listener() ?? await inUse().then(v => v ? tr('{模型} 不带语音识别，先打字吧。', { 模型: v.brand }) : nobody()))
       if (run.signal.aborted) return
       listening = undefined
       // Only the still-listening panel can accept and submit a final result.
@@ -573,9 +574,9 @@ export function apply(ctx: Context) {
     if (action === 'submit' && !stop) {
       if (opening) await opening.catch(() => undefined)
       if (revision !== epoch) return late()
-      const other = !!session && teach !== (mode === 'teach'), view = session && controller.status(session.agent)
+      const other = changesMode(mode), view = session && controller.status(session.agent)
       if (other && !(view?.phase === 'ready' || view?.phase === 'paused' && !view.yieldId)) return panel.send({ type:'error', text:tr('上一件还没停稳，这句没发出去。等它停下再发。') })
-      const none = await over()
+      const none = await over(other)
       if (revision !== epoch) return late()
       if (none) { panel.send({ type:'error', text:none }); return panel.send({ type:'unsent', text }) }
       if (stale() || other) {
@@ -623,9 +624,11 @@ export function apply(ctx: Context) {
     // Asked twice, the newer answer stays, whichever comes in last.
     if (said && round > newest) { newest = round; left = said; await pushState() }
   }
+  // The other of 只教我 and doing it takes a session of its own.
+  const changesMode = (mode?: string) => !!session && teach !== (mode === 'teach')
   // Nothing new begins once the day's time is used up, until the relay's own midnight. What is under way is finished.
-  const over = async () => {
-    if (session && ['active', 'stopping', 'paused'].includes(controller.status(session.agent).phase)) return
+  const over = async (anew: boolean) => {
+    if (!anew && session && ['active', 'stopping', 'paused'].includes(controller.status(session.agent).phase)) return
     if (typeof left === 'object' && left.minutes <= 0 && Date.now() < left.resets * 1000 && await inUse() === trial) return complaint(trial!, { fault: 'today' })
   }
   const listener = async () => {
@@ -639,7 +642,7 @@ export function apply(ctx: Context) {
     const fault = typeof now === 'string' ? now : now.left <= 0 ? 'quota' : undefined
     return { ...typeof now === 'object' && now, ...fault && { note:complaint(trial!, { fault }) } }
   }
-  const pushState = async () => {
+  const pushState = async (refused?: string) => {
     const { thinking, vendor: picked } = await settings.get(), now = await inUse()
     // The trial's row: what is left of it, or that its pass is to be asked for again, once DSH's credentials can tell.
     const row = now === trial ? left : !now && picked === 'trial' && ctx.get('credentials') ? 'key' : undefined
@@ -647,7 +650,7 @@ export function apply(ctx: Context) {
     // The version this host really loaded, so the panel can tell a stale plugin from its own build, and the
     // package's own skins folder: the built-in pet ships once, here, never inside the app.
     panel.send({ type:'state', provider:ready[0]?.provider, keychain:!!process.env.DEEPSEEK_API_KEY, cua:!!ctx.get('cuaAccess'), thinking:now ? level(now, thinking) : thinking, pluginVersion, pluginBuild:ownBuild, skinsDir,
-      vendor:now?.id ?? (picked === '' || picked === 'custom' ? '' : null), models:vendors.map((v, i) => ({ id:v.id, name:v.name, ready:!!ready[i] })), levels:thinkingLevels.filter(l => now?.levels[l]), voice:(await listener())?.id ?? null, ...trial && { trial:row ? trialState(row) : null },
+      vendor:now?.id ?? (picked === '' || picked === 'custom' ? '' : null), models:vendors.map((v, i) => ({ id:v.id, name:v.name, ready:!!ready[i] })), levels:thinkingLevels.filter(l => now?.levels[l]), voice:(await listener())?.id ?? null, ...trial && { trial:row ? trialState(row) : null }, ...refused && { refused },
       custom:custom ? { url:custom.routes[0]!.url, model:custom.model } : null })
   }
   const pushPermissions = async () => {

@@ -121,7 +121,9 @@ final class Setup: ObservableObject {
     private var told: String?
     private func tell() {
         guard let wanted else { return }
-        if vendor == wanted { self.wanted = nil }
+        // Not taken by a host that has its key: asked for once more by the user, not at the next start. A new key still waits for that.
+        let refused = host["refused"] as? String == wanted && ready(wanted) && !Setup.vendors.contains { $0.maker == wanted && fresh.contains($0.id) }
+        if vendor == wanted || refused { self.wanted = nil }
         // Once per pick: a host that stays with another vendor is not asked again with each answer.
         else if told != wanted { send(wanted) }
     }
