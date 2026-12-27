@@ -158,7 +158,7 @@ var dfDiscover = async (head, aliases, front, order, words, teach) => {
   if (teach) return inspect(await win.getAccessibilityTree({ details: true, maxElements: 400 })), { app, win }
   const brief = await dfFind(win, words, 12000).catch(() => ""), shot = await win.getScreenshot().catch(() => undefined)
   inspect("dfApp = 应用「" + match.displayName + "」的对象，dfWin = 窗口 " + pick.windowId + " 的对象，均可直接调用。标题「" + pick.title.slice(0, 100) + "」。" + (targets.length === 1 ? "" :
-    "dfWin 是该应用最前面的窗口，下面只读了它；若用户原话指的是列表里的别的窗口，用 dfApp.getWindow(id) 切换：" + JSON.stringify(list)), brief || "控件树不可读。")
+    "只读了前窗。若指的是别的窗口，用 dfWin = await dfApp.getWindow(id) 切换：" + JSON.stringify(list)), brief || "控件树不可读。")
   if (shot) inspect(shot)
   if (!brief && !shot) return { app, win }
   inspect("现场已就绪：dfApp、dfWin 是可直接调用的应用和窗口对象（不是字符串）" + (brief ? "，编号来自刚读的控件树" : "") + (shot ? "，坐标来自刚截的图" : "") +
