@@ -27,7 +27,8 @@ import { hear, installVoices } from './voice.ts'
 import { tryCustom } from './custom.ts'
 import { teachRules } from './teach.ts'
 import { lang, setLang, settle, tongue, tr } from './lang.ts'
-import { win, winGuidance, winOfficeGuidance } from './win.ts'
+import { appId, dropHelpers, helpers } from './desktop.ts'
+import { win, winGuidance, winHelpers, winOfficeGuidance } from './win.ts'
 
 export const name = 'flash-control'
 export const inject = ['agents', 'tools', 'systemPrompt', 'llm']
@@ -659,6 +660,18 @@ export function apply(ctx: Context) {
   }
   ctx.effect(() => () => clearInterval(watching), 'deepfall: stop permission polling')
   const panel = installPanel(ctx, onPanel, end)
+  // DSH runs the initializer once per new program environment, including after a stop or a crash.
+  ctx.inject(['cuaPrograms'], scope => {
+    scope.effect(() => scope.cuaPrograms.registerExtension({
+      initializer: helpers + (win ? winHelpers : dropHelpers),
+      tool: {
+        name: 'df_app_id', description: 'Resolve an installed app name.',
+        parameters: { type: 'object', required: ['name'], properties: { name: { type: 'string' } } },
+        output: { schema: { type: 'string' }, render: () => [] },
+        async execute(args) { return appId(panel.apps(), (args as { name: string }).name) },
+      },
+    }))
+  })
   const animations = () => {
     const preference = ctx.get('cuaAnimationPreference')
     if (preference) panel.send({ type:'animations', on:!preference.blocked.get() })

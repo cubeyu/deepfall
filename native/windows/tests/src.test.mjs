@@ -207,7 +207,7 @@ test('Windows panel pipe: one JSON line per message, split writes joined, close 
 // #574: the sandbox helpers against an in-memory cua whose rows look like DSH's on each platform (Windows lists no pids).
 // bare: the running app has no window open and the focus is on none, which DSH fails with this error, until the system's open runs.
 async function helperRun(platform, code, { running = [], pids = platform === 'darwin', bare = false } = {}) {
-  const { helpers, appNames } = await load('desktop', platform)
+  const { helpers, appId } = await load('desktop', platform)
   const { winHelpers } = await load('win', 'win32')
   const log = [], up = new Set(running)
   const row = id => ({ id, displayName: id.split('.').pop(), isRunning: up.has(id), ...pids && up.has(id) ? { pid: 100 + id.length } : {} })
@@ -229,11 +229,11 @@ async function helperRun(platform, code, { running = [], pids = platform === 'da
     },
   }
   const out = []
-  const body = helpers + appNames([]) + (platform === 'win32' ? winHelpers : '') + code
+  const body = helpers + (platform === 'win32' ? winHelpers : '') + code
   const cp = createRequire(import.meta.url)('node:child_process'), kept = cp.execFile
   cp.execFile = (file, args, _, done) => { log.push([file, ...args].join(' ')); bare = false; done(null, '', '') }
   syncBuiltinESMExports()
-  try { await new (async () => {}).constructor('cua', 'inspect', body)(cua, (...v) => out.push(v.map(String).join(' '))) } finally { cp.execFile = kept; syncBuiltinESMExports() }
+  try { await new (async () => {}).constructor('tools', 'cua', 'inspect', body)({ df_app_id: ({ name }) => appId([], name) }, cua, (...v) => out.push(v.map(String).join(' '))) } finally { cp.execFile = kept; syncBuiltinESMExports() }
   Object.defineProperty(process, 'platform', { value: real })
   return { log, out: out.join('\n') }
 }

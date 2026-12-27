@@ -39,12 +39,12 @@ export const helpers = (process.env.DEVELOPER_DIR ? 'process.env.DEVELOPER_DIR =
 // One rule for the front (#574): an app a program's getApp starts comes forward once, through DSH's own activate
 // and its keyboard-quiet wait; an app already running stays in the background. A pid is always a running app, and
 // dfOpen (quiet) brings its app forward itself. Running apps are compared by id, which DSH lists on Mac and Windows.
-if (!cua.dfSelect) {
-  cua.dfSelect = cua.getApp
+{
+  const select = cua.getApp
   cua.getApp = async (selector, quiet) => {
-    if (quiet || /^\d+$/.test(String(selector))) return cua.dfSelect(selector)
+    if (quiet || /^\d+$/.test(String(selector))) return select(selector)
     const up = async () => new Set((await cua.listApps()).filter(a => a.isRunning).map(a => a.id))
-    const before = await up().catch(() => undefined), app = await cua.dfSelect(selector)
+    const before = await up().catch(() => undefined), app = await select(selector)
     if (before && [...await up().catch(() => before)].some(id => !before.has(id))) await app.activate().catch(() => undefined)
     return app
   }
@@ -301,7 +301,7 @@ var dfSettle = async (read, cap) => {
 // found and admitted through cua first, so the block list and access checks apply; the file then goes to that very
 // app through the system's open. Returns [app, window] once the window has settled, at most 2 s, with its tree.
 // cua finds a stopped app by substring of its unlocalized bundle name, so past an exact name or a name ending the app is
-// the one dfNames (the names Finder shows, read by the panel) gives, else the one installed match, else for a spaced name
+// the one the panel knows by its localized name, else the one installed match, else for a spaced name
 // the one match of it joined up or of its first word. Several or none still fail; getApp applies the block list first.
 // quiet: the opening read opens the app and reads the window itself, so nothing is shown here.
 var dfOpen = async (query, path, quiet) => {
@@ -310,9 +310,10 @@ var dfOpen = async (query, path, quiet) => {
   const pick = rows => { const e = rows.filter(exact); return e.length ? e : rows.filter(tail) }
   let apps = pick(await cua.listApps())
   if (!apps.length) {
-    const found = await cua.findApps(String(query)), known = typeof dfNames === "object" && Object.hasOwn(dfNames, q) && dfNames[q]
+    const found = await cua.findApps(String(query))
     apps = pick(found)
-    if (!apps.length && known) apps = (await cua.findApps(known)).filter(row => row.id === known)
+    const known = !apps.length && await tools.df_app_id({ name: q })
+    if (known) apps = (await cua.findApps(known)).filter(row => row.id === known)
     if (!apps.length && !found.length && /\s/.test(q)) for (const s of [q.replace(/\s+/g, ""), q.split(/\s+/)[0]])
       if (!apps.length) { const rows = await cua.findApps(s).catch(() => []); if (rows.length === 1) apps = rows }
     if (!apps.length) apps = found
@@ -408,15 +409,10 @@ var dfOpen = async (query, path, quiet) => {
 Object.assign(globalThis, { dfFind, dfReadPage, dfMenu, dfDialog, dfPasteFile, dfOpen })
 `
 
-// Installed apps by every name the panel read (localized as Finder shows it, bundle and file names), folded like the
-// block list; "" marks a name two apps share. Defined with the helpers for dfOpen.
-export function appNames(apps: readonly Known[]) {
-  const names: Record<string, string> = {}
-  for (const k of apps) for (const n of [k.name, ...k.aliases]) {
-    const key = n.normalize('NFKC').trim().toLowerCase()
-    if (key) names[key] = (names[key] ?? k.id) === k.id ? k.id : ''
-  }
-  return '\nvar dfNames = ' + JSON.stringify(names) + '\n'
+// Resolve one localized name against the current panel catalog. Ambiguous names do not select an app.
+export function appId(apps: readonly Known[], name: string) {
+  const ids = new Set(apps.filter(k => [k.name, ...k.aliases].some(n => n.normalize('NFKC').trim().toLowerCase() === name)).map(k => k.id))
+  return name && ids.size === 1 ? [...ids][0]! : ''
 }
 
 export type Front = { name: string, id: string, pid: number }
@@ -457,8 +453,8 @@ export function openApp(query: string) {
 // so nothing in it reflows, and slides back afterwards. The other window's newest picture is shown last, so the read after the
 // program is not of the source, which a drop leaves unchanged.
 export const dropHelpers = String.raw`
-if (!cua.dfGet) { cua.dfGet = cua.getApp; cua.getApp = async (...args) => {
-  const app = await cua.dfGet(...args), get = app.getWindow, pause = ms => new Promise(r => setTimeout(r, ms))
+{ const select = cua.getApp; cua.getApp = async (...args) => {
+  const app = await select(...args), get = app.getWindow, pause = ms => new Promise(r => setTimeout(r, ms))
   app.getWindow = async id => {
     const w = await get(id), drag = w.drag
     w.dfRect = async () => (await app.getWindows()).find(x => x.windowId === id)?.bounds

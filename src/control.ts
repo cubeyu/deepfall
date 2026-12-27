@@ -18,14 +18,14 @@ import type { SessionSeq } from '@deepseek-ai/dsh-session'
 import type { CuaOperation } from '@deepseek-ai/dsh-cua/api'
 import { createUserMessage } from '@deepseek-ai/dsh-llm/message'
 import type { ToolExecutionToken, ToolRunContext, ToolStep } from '@deepseek-ai/dsh-tools'
-import { appNames, discover, helpers, dropHelpers, named, noWindow, program, type Front } from './desktop.ts'
+import { discover, named, noWindow, program, type Front } from './desktop.ts'
 import { instant, knownId, tentative, type Instant } from './instant.ts'
 import { join, lang, tongue, tr } from './lang.ts'
 import { complaint, faultOf, trial, vendorOf, vendors } from './model.ts'
 import { refusal, type Blocklist, type Known } from './blocklist.ts'
 import { expLog, expOn } from './exp-log.ts'
 import { absentTail, closedTail, pick, snapshot, teachGate, unmark, type Mark, type Teach } from './teach.ts'
-import { win, winCwd, winHelpers, winKilling, winLaunching, winOpen, winPick, winScripting } from './win.ts'
+import { win, winCwd, winKilling, winLaunching, winOpen, winPick, winScripting } from './win.ts'
 
 declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap { 'deepfall-notice': { kind: 'deepfall-notice', form: 'notice', summary: string } }
@@ -111,7 +111,6 @@ type Control = {
   // This task's steps so far (a top-level tool call each) and the model's own line for the current one, shown as the bar's progress.
   steps?: number
   said?: string
-  helpers?: boolean
   memoSent?: boolean
   // Set for a teaching session (受理时锁定), which only looks.
   teach?: Teach
@@ -296,7 +295,7 @@ const macPick = String.raw`
 // unchanged tree gets the window's screenshot; 2: this task already screenshot the window, so it does anyway.
 // read: the program itself read this window after its last input, the baseline an unchanged diff is against.
 export function refresh(selector: string, appHandle: string, windowId: string | undefined, failed: boolean, pixel: number, listed?: string[], read?: boolean, used?: string[]) {
-  return helpers + String.raw`
+  return String.raw`
 await (async ({ selector, appHandle, windowId, limit, failed, pixel, note, listed, read, cap }) => {${win ? winPick(used) : macPick}  let target = windowId ? await app.getWindow(windowId) : app
   const known = (globalThis.dfKnown ??= {})[appHandle] ?? listed
   // Read until two diffs in a row agree, at most cap ms. A window of the same app that appears
@@ -394,7 +393,6 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
     if (s.cleanup) return s.cleanup
     const interrupted = Boolean(s.step?.parents.size)
     delete s.step
-    delete s.helpers
     s.focus.clear()
     delete s.userText
     delete s.reply
@@ -874,7 +872,7 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
   // Each operation, top-level or inside a program, is one heartbeat and one drawer line.
   ctx.on('tools/execute', (exec, next) => {
     const s = current
-    if (s && exec.agent === s.agent) {
+    if (s && exec.agent === s.agent && exec.name !== 'df_app_id') {
       const args = exec.arguments as { method?: string, code?: unknown, description?: unknown, command?: unknown, path?: unknown } | undefined
       const step = exec.name === 'cua' ? String(args?.method) : exec.name
       const [beat, actionKind] = exec.name === program ? programBeat(String(args?.code ?? '')) : [beats[step], acts[step]]
@@ -998,17 +996,9 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
   // sandbox, so the cua object keeps the newest snapshot, and append a bounded
   // result. The model then acts on current ids without a plain read turn.
   const runs = new Map<ToolExecutionToken, Run>()
-  // A timeout or crash restarts the sandbox empty: define the helpers again before the next program.
-  ctx.on('ptc-runtime/state-lost', ({ owner }) => { if (current?.agent === owner) delete current.helpers })
   ctx.on('tools/execute', async (exec, next) => {
     const s = current
     if (!s || exec.agent !== s.agent || exec.name !== program || exec.parent || runs.has(exec.token)) return next()
-    if (!s.helpers && exec.definition) {
-      try {
-        await exec.definition.execute({ code: helpers + appNames(catalog()) + (win ? winHelpers : dropHelpers), description: '准备观察助手' }, exec as ToolRunContext)
-        s.helpers = true
-      } catch { /* The model's own program still runs; dfFind stays undefined. */ }
-    }
     const run: Run = { n: 0, input: 0, shot: 0, sent: 0 }
     runs.set(exec.token, run)
     // #610: a program without its own timeoutMs ends in 30 s, not DSH's 120 s (normal runs stay under 14 s); asking for more still reaches 600 s.
@@ -1212,7 +1202,9 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
       show(s, 'active', tr('正在用文件、命令行或网页工具处理。'))
       return
     }
-    if (exec.name !== 'cua' || !exec.parent || !step.parents.has(exec.parent.token)) {
+    const nested = exec.parent && step.parents.has(exec.parent.token)
+    if (nested && exec.name === 'df_app_id') return
+    if (!nested || exec.name !== 'cua') {
       return '这个工具这里用不了，只能用电脑操作、文件、命令行、网页和办公文档。'
     }
     const op = exec.arguments as CuaOperation
