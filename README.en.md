@@ -35,7 +35,8 @@
 
 - **It does the clicking and typing for you.** Ask in one sentence. Deepfall works in Chrome, Word, Finder and your other desktop apps, then checks the result. With an optional add-on it also edits Word, Excel and PowerPoint files directly, and reads, merges and creates PDFs.
 - **You see every step.** The panel shows what it is doing right now, with the step number and the time. Click the small arrow to watch the code it writes.
-- **You can stop it or change your mind at any time.** Say one more sentence and it carries on with the change. Say “stop” or click **Stop** and it stops. You can keep using other apps while it works, and it lets go the moment you click or type in the one it is using.
+- **You can stop it or change your mind at any time.** Tell it what to change, say “stop” or click **Stop**.
+- **Deepfall usually leaves your mouse alone.** If a background click fails, Deepfall brings the window to the front and tries again. It only borrows your mouse and keyboard if that fails too. The panel tells you when. Move the mouse and it pauses. You can turn this off in Settings › Experience.
 - **Your choice of model.** DeepSeek Flash is the default and the one Deepfall is tuned for. [GPT, Gemini and Kimi](#switch-to-gpt-gemini-or-kimi) work too, or [enter an address of your own](#use-an-address-of-your-own). Bring your own key, or [try it with an invite code](#got-an-invite-code).
 - **Careful with your data.** Screenshots and instructions go only to the company whose model you picked, or to the address you entered, and voice recordings to the company that recognizes them; with an invite code they pass through Deepfall's relay first. Your key stays in the Mac keychain or Windows Credential Manager. Apps on your block list are off limits.
 - **Mac and Windows, English and Chinese.** Double-click to install, with no terminal and no administrator rights. In English, Deepfall answers in the language you speak to it.
@@ -95,8 +96,8 @@ Clicks and typing go straight to the controls in the background whenever possibl
 **3. Its own process, separate from your everyday DSH**
 Deepfall runs on [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH), as a background service with its own process, data folder and plugin list. If you also use DSH yourself, nothing you do there affects Deepfall, and Deepfall never touches your files there. It loads only the official parts computer use needs, and none of your plugins, global hooks, rule files, skills or patches. It does not read AGENTS.md files in your projects.
 
-**4. You touch its app, it stops**
-The panel uses the system's hardware idle timer to tell whether you are using the keyboard or mouse. That needs no Input Monitoring permission and never reads which keys you press. When you press a key or click in the app it is operating, it stops before the next action and lets go. After 3 idle seconds it rereads the window before going on. It never reuses old coordinates or replays input it has already sent.
+**4. It pauses when you step in**
+Normally you can work in other apps. Deepfall pauses when you use the app it’s working in. When the panel says Deepfall is borrowing your mouse, moving it, scrolling or typing in any app makes Deepfall pause. It releases any keys and mouse buttons it’s holding. After 3 idle seconds it checks the window again before continuing. The panel checks for activity without recording what you type.
 
 **5. Privacy and no local ports**
 The panel and the background process talk over a private pair of pipes. **No listening ports are opened.** Panel sessions live only in memory and are never written to session files. Voice is checked for speech on your computer first. Only spoken segments are sent for transcription (to DeepSeek by default), and local recordings are deleted once transcribed. Local install paths are removed from error messages before they reach the model.
@@ -134,7 +135,7 @@ Already have Deepfall? See [Upgrading from an earlier version](#upgrading-from-a
 curl -fsSL https://github.com/kingcharleslzy-ai/deepfall/releases/latest/download/install.sh | DEEPFALL_LANG=en sh
 ```
 
-The installer checks the release package and installs the dedicated DSH host (0.3.0-rc.4) and the plugin, plus a Node.js runtime used only by Deepfall if Node is missing. Then it puts `Deepfall.app` in `~/Applications` and opens it. It needs access to GitHub, npm and DeepSeek, plus nodejs.org when Node is missing. Without `DEEPFALL_LANG=en` it speaks Chinese. Running the same command again reinstalls.
+The installer checks the release package and installs the dedicated DSH host (0.4.0-rc.1) and the plugin, plus a Node.js runtime used only by Deepfall if Node is missing. Then it puts `Deepfall.app` in `~/Applications` and opens it. It needs access to GitHub, npm and DeepSeek, plus nodejs.org when Node is missing. Without `DEEPFALL_LANG=en` it speaks Chinese. Running the same command again reinstalls.
 
 ### Windows
 
@@ -244,7 +245,7 @@ On 0.16.x or earlier, upgrade by hand this once. Download the new `.dmg` from th
 | Speak an instruction | Press <kbd>⌥</kbd> + <kbd>Space</kbd> and talk. |
 | Type an instruction | Click the panel (or Bluebell), choose **Show panel** in the menu, or double-click Deepfall in Applications. |
 | Change your mind midway | Say or send another line. The task is not canceled. |
-| Step in yourself | Press a key or click in the app it is operating. Deepfall pauses, then rereads the window and continues after 3 idle seconds. If you step in repeatedly it waits longer and, a few times in, waits for you to click Continue. |
+| Step in yourself | Click or type in the app Deepfall is using. While Deepfall borrows your mouse, moving it anywhere pauses the task. After 3 idle seconds Deepfall checks the window again. If you step in repeatedly, it waits longer and eventually waits for you to click Continue. |
 | Bring back a sent line | Press <kbd>↑</kbd> or <kbd>↓</kbd> in the input box. This covers the current conversation only and is cleared when a new one starts. |
 | Send a favorite in one go | Save it as a named quick action in Settings, then pick it from Quick actions in the menu, or type or say its name. |
 | Stop for good | Click **Stop** on the panel, or say “stop”, “cancel” or “never mind” and nothing else. “Stop the timer” is a new instruction, not a stop. <kbd>Esc</kbd> will not end the task. |
@@ -320,8 +321,8 @@ It downloads the background service, which takes 1–5 minutes depending on your
 **Is it always listening?**
 No. The mic is on only while the panel is open and shows Listening. Non-speech audio is dropped on your computer and never uploaded.
 
-**Why does it stop the moment I touch the keyboard or mouse?**
-You pressed a key or clicked in the app it is operating, so it lets you have it, and continues after 3 idle seconds. Pressing the shortcut to hide the panel while that app is in front counts too, so it pauses briefly and then carries on.
+**Why did Deepfall pause when I moved the mouse in another app?**
+Check the panel. While Deepfall borrows your mouse and keyboard, it pauses when you use them in any app. Normally it pauses only when you use the same app. If that app is in front, pressing the shortcut to hide the panel counts too. To keep the mouse to yourself, go to Settings › Experience and turn off “Borrow my mouse when background clicks don't work”. It’s on by default. To end the task, click **Stop**.
 
 **Why did my task end after the screen locked or went to sleep?**
 Deepfall stops and turns the mic off when the screen locks or sleeps, and does not resume by itself after you unlock. Give the instruction again. Keep the display awake for long tasks.

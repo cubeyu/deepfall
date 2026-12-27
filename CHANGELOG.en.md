@@ -4,6 +4,11 @@
 
 What changed for people using Deepfall, newest first. The date under each heading is the release date (UTC), and the link next to it is that release's page with its installers. Versions before 0.14.0 are on the [releases page](https://github.com/kingcharleslzy-ai/deepfall/releases).
 
+## What's new in 0.25.0
+
+- **Deepfall now runs on DSH 0.4.** The first time you upgrade to this version, Deepfall downloads about 68 MB more on Mac or 134 MB more on Windows. It installs the new engine for you.
+- **Deepfall can borrow your mouse when background clicks fail.** First it brings the window to the front and tries again. If that still fails, it can borrow your mouse and keyboard. The panel tells you when. Move the mouse, scroll or type in any app and Deepfall pauses. After a few idle seconds it checks the window again. This is on by default for new installs and upgrades. You can turn it off in Settings › Experience.
+
 ## What's new in 0.24.0
 
 <sub>2026-12-27 · [v0.24.0](https://github.com/kingcharleslzy-ai/deepfall/releases/tag/v0.24.0)</sub>
