@@ -389,36 +389,30 @@ test('#574 owner setting: 300 ms of keyboard quiet before activate, for the Mac 
   }
 })
 
-// #586: the opening read starts the one app a line names when it is not running, reads it, and hands Flash dfApp and dfWin.
 const startArg = /,false,(?:null|"[^"]*"),true\) : undefined/
-test('#586 one step: a short line naming one stopped app opens it once, reads its window and keeps it warm', async () => {
+test('#586 the opening read can inspect a running app but never starts a stopped one', async () => {
   const { discover } = await load('desktop', 'darwin')
   const names = new Map([['照片', 'com.apple.Photos'], ['计算器', 'com.apple.calculator']])
   const front = { name: '访达', id: 'com.apple.finder', pid: 1 }
-  const r = await helperRun('darwin', discover('计算器算 3 加 5', names, front, [], false, undefined, true) + 'inspect(dfApp?.appHandle, dfWin === undefined)')
-  console.log(r.log, r.out)
-  assert.deepEqual(r.log.filter(l => /^(getApp|activate|show)/.test(l)), ['getApp:com.apple.calculator', 'activate:com.apple.calculator', 'getApp:120'])
-  assert.match(r.out, /dfApp = 应用「calculator」的对象，dfWin = 窗口 w1 的对象/)
-  assert.match(r.out, /现场已就绪/)
-  assert.doesNotMatch(r.out, /已打开「/)
-  assert.match(r.out, /h-com\.apple\.calculator false$/)
-  // Already running: read as before, no second start or activation.
-  const warm = await helperRun('darwin', discover('计算器算 3 加 5', names, front, [], false, undefined, true), { running: ['com.apple.calculator'] })
+  const warm = await helperRun('darwin', discover('计算器算 3 加 5', names, front, []), { running: ['com.apple.calculator'] })
   assert.deepEqual(warm.log.filter(l => /^(getApp|activate)/.test(l)), ['getApp:120'])
-  // Without the host's start, or naming two apps, a stopped app is still left to Flash.
-  for (const code of [discover('计算器算 3 加 5', names, front, []), discover('计算器和照片', names, front, [], false, undefined, true)]) {
+  assert.match(warm.out, /dfApp = 应用「calculator」的对象，dfWin = 窗口 w1 的对象/)
+  assert.match(warm.out, /现场已就绪/)
+  assert.doesNotMatch(warm.out, /已打开「/)
+  // Leave stopped apps to the model, even with a single match.
+  for (const code of [discover('计算器算 3 加 5', names, front, []), discover('计算器和照片', names, front, [])]) {
     const left = await helperRun('darwin', code)
     assert.ok(!left.log.some(l => /^(getApp|activate)/.test(l)), left.log.join(' '))
   }
   // Windows lists no pids: never started there (and its host takes no opening read at all, below).
-  const winRun = await helperRun('win32', (await load('desktop', 'win32')).discover('计算器算 3 加 5', names, front, [], false, undefined, true))
+  const winRun = await helperRun('win32', (await load('desktop', 'win32')).discover('计算器算 3 加 5', names, front, []))
   assert.ok(!winRun.log.some(l => /^(getApp|activate)/.test(l)), winRun.log.join(' '))
-  // The host: a short line naming one app takes the opening read with start; the app's activation is the warm target.
+  // The host: a short line naming one app takes a read-only opening step.
   const mac = await session('darwin')
   const first = await mac.line('备忘录记一下买牛奶')
   assert.equal(first.detail, '正在读取目标窗口。')
   assert.match(first.code, /dfDiscover\("备忘录记一下买牛奶",\[\["备忘录","com\.apple\.Notes"\]\],/)
-  assert.match(first.code, startArg)
+  assert.doesNotMatch(first.code, startArg)
   mac.ops(['getApp', { selector: 'com.apple.Notes' }, { appHandle: 'h2', bundleId: 'com.apple.Notes', name: '备忘录', running: true }], ['activate', { appHandle: 'h2' }, { dispatched: true }])
   mac.end()
   assert.equal(mac.ctl.status(mac.agent).target, 'com.apple.Notes')

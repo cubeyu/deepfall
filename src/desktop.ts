@@ -144,8 +144,7 @@ var dfEnough = (brief, words, appName) => {
 }
 // The opening read: target app, its one window and its tree with the request's
 // words; a screenshot the post-execute scan reuses only when the tree is not enough.
-// start (#586): the host allows starting the one app the line names when it is not running.
-var dfDiscover = async (head, aliases, front, order, words, teach, last, start) => {
+var dfDiscover = async (head, aliases, front, order, words, teach, last) => {
   const show = a => a.name + " | " + a.id + " | " + a.pid
   inspect("frontmost: " + (front ? show(front) : "未知") + "\nwindowOrder: " + JSON.stringify(order.map(show)))
   const caps = await cua.getCapabilities()
@@ -159,16 +158,12 @@ var dfDiscover = async (head, aliases, front, order, words, teach, last, start) 
   const named = apps.filter(a => a.pid && (aliases.some(([,id]) => id === a.id) || candidates.some(c => c.id === a.id)))
   // A follow-up that names no app goes on in the app the last line worked in, while it still runs (#574).
   const prior = !named.length && !aliases.length && last ? apps.filter(a => a.pid && [a.id, String(a.pid), a.displayName].some(v => v && v.toLowerCase() === last.toLowerCase())) : []
-  // The one app the line names is not running (#586): open it here once, as dfOpen does (forward once, after the
-  // keyboard-quiet wait, its window drawn), then read it below by pid, so Flash's first step already acts.
-  const sole = !named.length && !prior.length && start && !teach ? [...new Set(aliases.map(([, id]) => id))] : []
-  const started = sole.length === 1 ? await dfOpen(sole[0], undefined, true).then(async () => (await cua.listApps()).find(a => a.pid && a.isRunning && a.id === sole[0]), () => undefined) : undefined
-  // Otherwise a stopped target or a short alias is not a reason to inspect another
+  // A stopped target or a short alias is not a reason to inspect another
   // application's document. Let Flash resolve the target from the app list.
   // Teaching reads the window in front all the same, with that fact beside it: the word may be no app's name here.
   const absent = teach && !named.length && aliases.length ? "「" + aliases[0][0] : ""
-  if (!absent && !named.length && !prior.length && !started && (aliases.length || /打开|启动|切换到|进入|\b(?:open|launch|start|switch to)\b/iu.test(head))) return
-  const match = started ?? (named.length ? (named.length === 1 ? named[0] : undefined) : prior.length ? (prior.length === 1 ? prior[0] : undefined) : front && apps.find(a => a.pid === front.pid))
+  if (!absent && !named.length && !prior.length && (aliases.length || /打开|启动|切换到|进入|\b(?:open|launch|start|switch to)\b/iu.test(head))) return
+  const match = named.length ? (named.length === 1 ? named[0] : undefined) : prior.length ? (prior.length === 1 ? prior[0] : undefined) : front && apps.find(a => a.pid === front.pid)
   if (!match || /deepfall/i.test(match.displayName + " " + match.id)) return absent ? inspect(absent + "${closedTail}") : undefined
   const app = await cua.getApp(String(match.pid))
   ${windowTargets}
@@ -303,8 +298,7 @@ var dfSettle = async (read, cap) => {
 // cua finds a stopped app by substring of its unlocalized bundle name, so past an exact name or a name ending the app is
 // the one the panel knows by its localized name, else the one installed match, else for a spaced name
 // the one match of it joined up or of its first word. Several or none still fail; getApp applies the block list first.
-// quiet: the opening read opens the app and reads the window itself, so nothing is shown here.
-var dfOpen = async (query, path, quiet) => {
+var dfOpen = async (query, path) => {
   const q = String(query).normalize("NFKC").trim().toLowerCase(), exact = row => [row.id, row.displayName].some(s => s?.toLowerCase() === q)
   const tail = row => (row.displayName ?? "").toLowerCase().endsWith(" " + q)
   const pick = rows => { const e = rows.filter(exact); return e.length ? e : rows.filter(tail) }
@@ -400,7 +394,6 @@ var dfOpen = async (query, path, quiet) => {
   const w = await app.getWindow(shown.windowId)
   // In front by now, so nothing moves: the session learns which app the next line goes on in (#574).
   if (stray) await app.activate().catch(() => undefined)
-  if (quiet) return [app, w]
   inspect("已打开「" + name + "」" + (reopened ? "，已先关掉旧窗口并重新读入文件" : "") + (base && !win ? "，但窗口标题里没有「" + base + "」，文件可能还在加载或没打开" : "") + (settled ? "" : "（窗口仍在变化）") +
     "。返回 [应用, 窗口]，窗口 " + shown.windowId + "「" + shown.title.slice(0, 100) + "」：\n" + await dfFind(w, [], 4000))
   return [app, w]
@@ -428,17 +421,14 @@ export const named = (text: string, names: ReadonlyMap<string, string>) => {
 // One running app the request names is read first, otherwise the front app;
 // the caller has already removed blocked apps from the front candidates.
 // last: the app the session's last line worked in (its pid, id or name), read when the line names no app.
-// start: the one app the line names may be started when it is not running (#586; the caller checked the line and the block list).
-// Never on Windows, whose app list has no pids for the read to select by.
-export function discover(text: string, names: ReadonlyMap<string, string>, front?: Front, order: Front[] = [], teach = false, last?: string, start = false) {
+export function discover(text: string, names: ReadonlyMap<string, string>, front?: Front, order: Front[] = [], teach = false, last?: string) {
   const head = headOf(text), aliases = named(text, names)
-  start &&= !win
   // Generic words from the request: quoted text, codes such as order numbers, short phrases.
   const words = [...new Set([...text.matchAll(/[“"「『‘]([^”"」』’]{1,40})[”"」』’]/gu)].map(m => m[1])
     .concat(text.match(/[A-Za-z0-9][\w.-]{2,}/g) ?? [], text.split(/[\s，,。；;：:、！!？?“”"「」『』‘’'（）()]+|的|和|与|把|将|并|再|然后/u)
       .filter(w => w && w.length >= 2 && w.length <= 6)))].slice(0, 8)
   return String.raw`
-var dfFound = typeof dfDiscover === "function" ? await dfDiscover(${JSON.stringify(head)},${JSON.stringify(aliases)},${JSON.stringify(front ?? null)},${JSON.stringify(order)},${JSON.stringify(words)}${teach ? ',true' : last || start ? ',false,' + JSON.stringify(last ?? null) + (start ? ',true' : '') : ''}) : undefined
+var dfFound = typeof dfDiscover === "function" ? await dfDiscover(${JSON.stringify(head)},${JSON.stringify(aliases)},${JSON.stringify(front ?? null)},${JSON.stringify(order)},${JSON.stringify(words)}${teach ? ',true' : last ? ',false,' + JSON.stringify(last) : ''}) : undefined
 var dfApp = dfFound?.app, dfWin = dfFound?.win, dfTree = undefined
 `
 }

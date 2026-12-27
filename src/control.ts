@@ -19,7 +19,7 @@ import type { CuaOperation } from '@deepseek-ai/dsh-cua/api'
 import { createUserMessage } from '@deepseek-ai/dsh-llm/message'
 import type { ToolExecutionToken, ToolRunContext, ToolStep } from '@deepseek-ai/dsh-tools'
 import { discover, named, noWindow, program, type Front } from './desktop.ts'
-import { instant, knownId, tentative, type Instant } from './instant.ts'
+import { instant, knownId, type Instant } from './instant.ts'
 import { join, lang, tongue, tr } from './lang.ts'
 import { complaint, faultOf, trial, vendorOf, vendors } from './model.ts'
 import { refusal, type Blocklist, type Known } from './blocklist.ts'
@@ -592,19 +592,15 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
         const { frontmost, order } = desk(), known = [...catalog(), ...[frontmost, ...order].flatMap(a => a ? [{ ...a, aliases: [] }] : [])]
         s.step.local = thinking || s.teach ? undefined : instant(s.userText, name => apps.get(name), name => apps.get(name) ?? knownId(known, name))
         const text = s.userText.trim(), last = s.teach ? undefined : s.target
-        // One installed app the line names, however short the line (#586): it takes the opening read, which may start it
-        // when it is not running, unless the line asks, denies or weighs a choice, or the app is on the block list.
-        const ids = [...new Set(named(text, apps).map(([, id]) => id))]
-        const sole = ids.length === 1 && !thinking && !s.teach && !s.step.local?.summary ? catalog().find(k => k.id === ids[0]) ?? { id: ids[0], name: ids[0] } : undefined
-        const start = !!sole && !tentative(text) && !blocklist.blocked(sole)
+        const oneApp = new Set(named(text, apps).map(([, id]) => id)).size === 1
         // "在某应用里……", a long request, a line naming one app and a follow-up to the last line's app all take the one opening read.
-        if (s.step.local?.observeOnly || (!thinking || !!s.teach) && step === 1 && !s.step.local && (!!s.teach || !!last || !!sole || text.length >= 38 || (text.length >= 20 && /[，,、；;。\n]/u.test(text)))) {
+        if (s.step.local?.observeOnly || (!thinking || !!s.teach) && step === 1 && !s.step.local && (!!s.teach || !!last || oneApp || text.length >= 38 || (text.length >= 20 && /[，,、；;。\n]/u.test(text)))) {
           // The user's front window first; a blocked app is skipped, not read.
           const { frontmost, order } = desk()
           const allowed = [frontmost, ...order].filter((a): a is Front => !!a && !blocklist.blocked(a))
           const front = allowed[0]
           s.step.local = { name: program, observeOnly: true, args: {
-            code: discover(text, apps, front, allowed.filter(a => a.pid !== front?.pid).slice(0, 4), !!s.teach, last, start),
+            code: discover(text, apps, front, allowed.filter(a => a.pid !== front?.pid).slice(0, 4), !!s.teach, last),
             description: tr('查看眼前窗口并查找指令提及的运行中应用') } }
         }
       }
