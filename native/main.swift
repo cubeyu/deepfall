@@ -1684,11 +1684,8 @@ final class Deepfall: NSObject, NSApplicationDelegate {
             settleUpgrade(onboarding.setup.accessibility && onboarding.setup.screenRecording)
             return
         case "frame-start":
-            // Only a pending capture needs a hint. A missing window or a quick answer stays silent.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-                guard let self, free, !busy, onboarding.setup.frame == .asking, let note = onboarding.setup.frameNote else { return }
-                say(note)
-            }
+            // The capture can finish while the macOS question is still on screen.
+            say(Setup.framePrompt, seconds: 12)
             return
         case "frame": onboarding.setup.framed(data["ok"] as? Bool ?? false); return
         case "speech":

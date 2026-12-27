@@ -280,7 +280,7 @@
 "连不上 {公司}，请检查网络后重试。" = "Can't reach {公司}. Check your internet connection and try again.";
 "钥匙串没有保存成功，请再试一次。" = "Your keychain didn't save it. Try again.";
 "钥匙串没有删成功，请再试一次。" = "Your keychain didn't delete it. Try again.";
-"系统如果再弹出询问，点一下「允许」，以后干活就不再问啦" = "If macOS asks once more, click Allow. It won't ask again after that.";
+"系统如果再弹出询问，点一下「允许」就好" = "If macOS asks once more, click Allow.";
 "还没看到画面：屏上要有一个别的窗口（比如系统设置），系统再问时点「允许」，重开本页会再试一次" = "I can't see the screen yet. Keep another window open, like System Settings, and click Allow if macOS asks. Then leave this page and come back.";
 "在「辅助功能」列表里打开 DSH Computer Use。" = "In the Accessibility list, turn on DSH Computer Use, the helper Deepfall works through.";
 "在「设备控制和数据访问」里打开 DSH Computer Use。" = "Under Device Control and Data Access, turn on DSH Computer Use, the helper Deepfall works through.";

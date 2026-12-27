@@ -164,9 +164,10 @@ final class Setup: ObservableObject {
     @Published var frame: Frame = .none
     private var frameHelper: String?
     private var automaticFrame = false
+    static var framePrompt: String { tr("系统如果再弹出询问，点一下「允许」就好") }
     var frameNote: String? {
         switch frame {
-        case .asking: return tr("系统如果再弹出询问，点一下「允许」，以后干活就不再问啦")
+        case .asking: return Setup.framePrompt
         case .failed: return tr("还没看到画面：屏上要有一个别的窗口（比如系统设置），系统再问时点「允许」，重开本页会再试一次")
         default: return nil
         }
