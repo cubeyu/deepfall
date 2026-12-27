@@ -182,8 +182,8 @@ uninstall)
       rm -rf "$d" || { say "没能删除 ${d}，开机自启项和钥匙串条目都还在，请稍后重试。" "Couldn't delete ${d}. The login item and keychain items are still here. Try again in a bit." >&2; exit 1; }
     done
     rm -f "$plist" || exit 1
-    # The optional office extension is Deepfall's alone too.
-    rm -rf "$venv" "$venv.part"
+    # The optional office extension too, where Deepfall puts it itself: a folder DEEPFALL_OFFICE_VENV names is the user's own.
+    d="$HOME/.local/share/deepfall/office-venv"; rm -rf "$d" "$d.part"
     defaults delete app.deepfall.panel 2>/dev/null
     for v in "" .openai .gemini .kimi .kimi-intl .custom .trial; do
       while security delete-generic-password -s "app.deepfall.api-key$v" >/dev/null 2>&1; do :; done
