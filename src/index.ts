@@ -11,8 +11,6 @@ import type {} from '@deepseek-ai/dsh-user-approval'
 import type {} from '@deepseek-ai/dsh-shell-env'
 import type {} from '@deepseek-ai/dsh-config-editor'
 import type { ToolDefinition, ToolRunContext } from '@deepseek-ai/dsh-tools'
-import { spawn } from 'node:child_process'
-import { once } from 'node:events'
 import { setTimeout as wait } from 'node:timers/promises'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { existsSync, readFileSync } from 'node:fs'
@@ -200,10 +198,10 @@ export function apply(ctx: Context) {
       finally { exec.signal = signal }
       signal.throwIfAborted()
       if (!deadline) {
-        await once(spawn(join(process.env.SystemRoot!, 'explorer.exe'), [isAbsolute(selector) ? selector : 'shell:AppsFolder\\' + selector], { stdio: 'ignore' }), 'spawn')
+        panel.send({ type: 'launch', text: isAbsolute(selector) ? selector : 'shell:AppsFolder\\' + selector })
         deadline = Date.now() + 15000
       }
-      if (Date.now() >= deadline) throw Error('正在启动，过几秒再选，不要重复启动。')
+      if (Date.now() >= deadline) throw Error('正在启动，先看看现在开着哪些窗口，过几秒再选，不要重复启动。')
       await wait(350, undefined, { signal })
     }
   })
