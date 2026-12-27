@@ -616,15 +616,17 @@ namespace Deepfall
         // Nothing comes of a try once a newer one is sent (null) or the host goes away (nothing in it). The key passes through the
         // private pipe alone, and is written nowhere.
         (string? id, System.Threading.Tasks.TaskCompletionSource<JObject?>? done, Action? ask) trying;
-        public System.Threading.Tasks.Task<JObject?> Try(string url, string model, string key, Func<bool> wanted)
+        public System.Threading.Tasks.Task<JObject?> Try(string url, string model, string key)
         {
             trying.done?.TrySetResult(null);
             var (id, done) = (Guid.NewGuid().ToString(), new System.Threading.Tasks.TaskCompletionSource<JObject?>());
-            trying = (id, done, () => { if (wanted()) host.Send(new { action = "try", id, text = new JObject { ["url"] = url, ["model"] = model, ["key"] = key }.ToString(Newtonsoft.Json.Formatting.None) }); else done.TrySetResult(null); });
+            trying = (id, done, () => host.Send(new { action = "try", id, text = new JObject { ["url"] = url, ["model"] = model, ["key"] = key }.ToString(Newtonsoft.Json.Formatting.None) }));
             if (hostUp) AskTry();
             return done.Task;
         }
         public bool Queued => trying.ask != null;
+        // One still waiting goes with the change of mind that ends it, its key too.
+        public void Unqueue() { if (Queued) { trying.ask = null; trying.done?.TrySetResult(null); } }
         void AskTry() { var ask = trying.ask; trying.ask = null; ask?.Invoke(); }
         // The host's first answer can come before it has its keys, so a moment later.
         async System.Threading.Tasks.Task SayLeft()

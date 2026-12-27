@@ -56,7 +56,7 @@ namespace Deepfall
         // another is no change of mind. Another maker picked, a skip, a deletion or a newer check ends it unsaved.
         static int asking;
         static Maker? checking;
-        static int Check(Maker? m) { checking = m; return ++asking; }
+        int Check(Maker? m) { checking = m; panel.Unqueue(); return ++asking; }
         bool picking;   // a click that has just been taken as another maker's
         // The runtime's preparation (or a failure to start) as the status line has it, with cancel and retry.
         readonly TextBlock prep = Note(""), prepAbout = Small("");
@@ -170,7 +170,7 @@ namespace Deepfall
             void Typed() { picked = drawn; if (panel.Own != null) panel.Own = (url.Text, model.Text); if (checking == Maker.Custom) { Check(null); Say($""); } }
             url.TextChanged += (_, __) => { if (!filling) { Typed(); if (sent != null && sent != url.Text.Trim()) (secret.Password, sent) = ("", null); } Hint(); };
             model.TextChanged += (_, __) => { if (!filling) Typed(); };
-            secret.PasswordChanged += (_, __) => { if (secret.Password.Length > 0) Typed(); };
+            secret.PasswordChanged += (_, __) => { if (!filling) Typed(); };
             foreach (var box in new Control[] { url, model, secret }) box.KeyDown += (_, e) => { if (e.Key == Key.Enter) _ = Try(); };
             (trialCard, code, trade) = Invite(Stack(trialTitle, trialStatus), leave);
             code.TextChanged += (_, __) => { if (code.Text.Length > 0) picked = drawn; };
@@ -210,7 +210,7 @@ namespace Deepfall
                 Card(Ui.SymbolRegular.Folder24, "数据文件夹", "设置、禁止名单和小本子都在这里", Act("打开", () => Open(Paths.Data))),
                 Card(Ui.SymbolRegular.Delete24, "卸载", "卸载只删程序，你的设置、禁止名单、小本子、导入的皮肤，还有没能存进你的文件夹的文件，都留在数据文件夹里，运行环境（约 600 MB，便携版也共用）留在它旁边的 Runtime 文件夹里；要彻底清除，卸载后删掉这两个文件夹。存下的密钥也会留在 Windows 凭据管理器里，不想留就先在「模型」页删掉", Act("卸载…", () => Open("ms-settings:appsfeatures"))));
 
-            nav.SelectionChanged += (_, __) => { if (nav.SelectedItem is ListBoxItem { Tag: UIElement p }) { page.Content = p; key.Password = secret.Password = ""; Say($""); } };
+            nav.SelectionChanged += (_, __) => { if (nav.SelectedItem is ListBoxItem { Tag: UIElement p }) { page.Content = p; key.Password = ""; Empty(); Say($""); } };
             var side = new DockPanel();
             var brand = Row(Look.Whale(18), new TextBlock { Text = "Deepfall", FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
             brand.Margin = new Thickness(26, 6, 0, 14);
@@ -299,7 +299,7 @@ namespace Deepfall
             {
                 // A key typed for one maker never goes to another, nor does a code stay behind.
                 drawn = m;
-                key.Password = code.Text = first.Text = secret.Password = "";
+                key.Password = code.Text = first.Text = ""; Empty();
                 Say($"");
                 key.PlaceholderText = Lang.T($"粘贴 {m.Name} 的 Key（Ctrl+V）");
                 makerAbout.Text = Lang.Of(m.About);
@@ -420,22 +420,24 @@ namespace Deepfall
             if (value.Length == 0 && Maker.Kept() is { } kept && kept.url == at && kept.key != "none") value = kept.key;
             (checking, sent) = (Maker.Custom, at);
             Say(panel.Up ? PanelWindow.Asking : PanelWindow.Later);
-            var said = await panel.Try(at, name, value, () => mine == asking);
+            var said = await panel.Try(at, name, value);
             if (said == null || mine != asking) return;
             checking = null;
             if (!((string?)said["route"] is string route)) { panel.Tell($"{(string?)said["error"] ?? Lang.Of("没试成，再试一次。")}"); return; }
             if (!Native.SaveSecret(Maker.Custom.Target, route + " " + (value.Length > 0 ? value : "none"))) { panel.Tell(NotSaved); return; }
-            secret.Password = "";
+            Empty();
             panel.Own = null;
             panel.RestartHost("custom");
             panel.Tell($"试通了，已保存，后台正在重启。");
         }
+        // Emptied by the window, which is no change of mind; by the user, it is.
+        void Empty() { filling = true; secret.Password = ""; filling = false; }
         void Hint() => secret.PlaceholderText = Lang.Of(filled.url != null && url.Text.Trim() == filled.url ? "已存，不换就留空" : "换地址要重填；自己电脑上的可以不填");
         void Remove()
         {
             Check(null);
             if (!Native.DeleteSecret(Maker.Custom.Target)) { Say($"没删掉，过一会儿再试。"); return; }
-            secret.Password = "";
+            Empty();
             picked = Maker.Custom;
             panel.Leave("custom");
             Say($"已删除。");
