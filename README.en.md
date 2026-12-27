@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/kingcharleslzy-ai/deepfall/releases/latest"><img src="https://img.shields.io/badge/Download-macOS%20.dmg%20%C2%B7%20about%2012.8%20MB-0A84FF?style=for-the-badge&logo=apple&logoColor=white" height="48" alt="Download for Mac (.dmg, about 12.8 MB)"></a>
+  <a href="https://github.com/kingcharleslzy-ai/deepfall/releases/latest"><img src="https://img.shields.io/badge/Download-macOS%20.dmg%20%C2%B7%20about%2012.9%20MB-0A84FF?style=for-the-badge&logo=apple&logoColor=white" height="48" alt="Download for Mac (.dmg, about 12.9 MB)"></a>
   <a href="https://github.com/kingcharleslzy-ai/deepfall/releases/latest"><img src="https://img.shields.io/badge/Download-Windows%20.exe%20%C2%B7%20about%2022%20MB-0078D4?style=for-the-badge" height="48" alt="Download for Windows (.exe, about 22 MB)"></a>
   <br>
   <sub>Both buttons open the same release page: on a Mac pick <code>Deepfall-&lt;version&gt;.dmg</code>, on Windows pick <code>Deepfall-Setup-win-x64.exe</code> (a portable build of about 14.5 MB is there too)</sub>
@@ -36,8 +36,8 @@
 - **It does the clicking and typing for you.** Ask in one sentence. Deepfall works in Chrome, Word, Finder and your other desktop apps, then checks the result. With an optional add-on it also edits Word, Excel and PowerPoint files directly, and reads, merges and creates PDFs.
 - **You see every step.** The panel shows what it is doing right now, with the step number and the time. Click the small arrow to watch the code it writes.
 - **You can stop it or change your mind at any time.** Say one more sentence and it carries on with the change. Say “stop” or click **Stop** and it stops. You can keep using other apps while it works, and it lets go the moment you click or type in the one it is using.
-- **Your choice of model.** DeepSeek Flash is the default and the one Deepfall is tuned for. [GPT, Gemini and Kimi](#switch-to-gpt-gemini-or-kimi) work too. Bring your own key, or [try it with an invite code](#got-an-invite-code).
-- **Careful with your data.** Screenshots and instructions go only to the company whose model you picked, voice recordings to the one that recognizes them; with an invite code they pass through Deepfall's relay first. Your key stays in the Mac keychain or Windows Credential Manager. Apps on your block list are off limits.
+- **Your choice of model.** DeepSeek Flash is the default and the one Deepfall is tuned for. [GPT, Gemini and Kimi](#switch-to-gpt-gemini-or-kimi) work too, or [enter an address of your own](#use-an-address-of-your-own). Bring your own key, or [try it with an invite code](#got-an-invite-code).
+- **Careful with your data.** Screenshots and instructions go only to the company whose model you picked, or to the address you entered, and voice recordings to the company that recognizes them; with an invite code they pass through Deepfall's relay first. Your key stays in the Mac keychain or Windows Credential Manager. Apps on your block list are off limits.
 - **Mac and Windows, English and Chinese.** Double-click to install, with no terminal and no administrator rights. In English, Deepfall answers in the language you speak to it.
 - **Bluebell the desktop pet, or a minimal bar.** Bluebell is an original character who lives on your desktop. She changes pose with each step, sends flowers flying when you rub her head, plays peekaboo at the screen edge and falls asleep after 3 quiet minutes. Prefer something quieter? Right-click her and switch to the minimal bar.
 
@@ -61,7 +61,7 @@ Changed your mind midway? Say “Make it Monterey and keep that photo.” Deepfa
   <sub>Page on screen: <a href="https://en.wikipedia.org/wiki/Half_Dome">Half Dome</a> on Wikipedia, CC BY-SA 4.0. Photo: Thomas Wolf, www.foto-tw.de, <a href="https://creativecommons.org/licenses/by-sa/3.0">CC BY-SA 3.0</a>.</sub>
 </p>
 
-**Latest: 0.23.0.** You can pick the model now: DeepSeek, GPT, Gemini or Kimi, with your own key. Pick DeepSeek to spend less or GPT to go faster; we have not yet run a whole task on Kimi with a real key. Deepfall speaks English too, and a new install follows your system language. With an invite code, you can try GPT 6.2 Sol without a key, except where OpenAI isn't available. Deepfall also says which company refused and what to do when a key is wrong, an allowance is used up or the network is down. Windows can set the thinking level too, and on the Mac an empty input box no longer holds back an update. [Full changelog →](CHANGELOG.en.md)
+**Latest: 0.24.0.** A new file you didn't say where to save now goes to your Documents folder, and the answer gives its name and where it is. On the Mac it used to sit in a temporary folder and was gone after a restart. You can also enter an API address of your own: a model from another provider, or one running on your computer, as long as it speaks OpenAI's API, takes images and calls tools. See [Use an address of your own](#use-an-address-of-your-own). A few small things are fixed too: when a switch to another model is refused, what you say right after no longer goes to the old one. [Full changelog →](CHANGELOG.en.md)
 
 <p align="center">
   <img src="assets/en-bluebell-light.png" width="48%" alt="Light theme: Bluebell, a small blue-haired pet in a maid dress with a fish tail, sits on the desktop under an input bar that reads “What can I do for you?”">
@@ -107,7 +107,7 @@ You need no administrator rights, and nothing else has to be installed first. Ev
 
 | Your computer | Download | Size |
 | --- | --- | --- |
-| Mac (macOS 15.4+, Apple Silicon or Intel) | `Deepfall-<version>.dmg`, see [Option 1](#option-1-recommended-no-terminal-download-the-dmg) | about 12.8 MB |
+| Mac (macOS 15.4+, Apple Silicon or Intel) | `Deepfall-<version>.dmg`, see [Option 1](#option-1-recommended-no-terminal-download-the-dmg) | about 12.9 MB |
 | Mac, if you prefer Terminal | one command, see [Option 2](#option-2-command-line) | — |
 | Windows 10/11 (x64) | `Deepfall-Setup-win-x64.exe`, see [Windows](#windows) | about 22 MB |
 | Windows, without installing | portable `DeepfallApp-win-Portable.zip` | about 14.5 MB |
@@ -188,6 +188,33 @@ What each company may do with your screenshots and instructions is up to its own
 - **Kimi**'s membership terms let it use them to train and improve its models, for both [mainland China](https://www.kimi.com/user/agreement/modelUse) and [international](https://www.kimi.ai/user/agreement/modelUse) accounts.
 - **DeepSeek**'s [privacy policy](https://cdn.deepseek.com/policies/en-US/deepseek-privacy-policy.html) lets it use them to train and improve its models. The [Chinese version](https://cdn.deepseek.com/policies/zh-CN/deepseek-privacy-policy.html) adds that identifying details are removed first.
 
+### Use an address of your own
+
+If none of the four is what you want, enter your own: a model from another provider, or one running on your computer. Pick **Custom** under Settings › Model, or, the first time you open Deepfall, click **None of these? Enter your own address** at the bottom of the page where you connect a model.
+
+**Check the model first.** It needs all three of these:
+
+- an API compatible with OpenAI's;
+- image input, because Deepfall works by looking at the screen;
+- tool calling, or it cannot click or type anything.
+
+**Then fill in three boxes:**
+
+| Box | What to enter |
+| --- | --- |
+| Address | Exactly what your provider gives, usually ending in `/v1`. Addresses on the internet must be `https`; on this computer or your local network `http` works too |
+| Model name | Exactly as your provider writes it |
+| API key | The one your provider gave you. Leave it empty for a model on your own computer that has none |
+
+**Test and save** sends **a few very small real requests** to see whether the model calls tools and can read a picture. They are billed at your provider's prices. Only an address that passes is saved, in the Mac keychain or Windows Credential Manager; the background then restarts by itself and the current conversation ends. If it doesn't pass, Deepfall says which step failed. It keeps one address at a time, and a new address needs its key entered again.
+
+Before you use it:
+
+- **Your screenshots and instructions go to the address you enter.** What happens to them there is up to its own terms, so make sure you trust it. The key goes only to that address, and an error never moves you to another company.
+- **It doesn't handle voice.** With DeepSeek connected, your recordings go to DeepSeek to be turned into text. Without DeepSeek connected, you type; talking doesn't work.
+- **There is no web search.** Deepfall opens web pages directly instead.
+- **Passing the test doesn't mean every task will go well.** We have not yet run a whole task with any provider's real service, so please [tell us](https://github.com/kingcharleslzy-ai/deepfall/issues/new) if something goes wrong. Deepfall assumes a 128K context window; with a smaller one, longer tasks may fail.
+
 ### Permissions
 
 Setup takes you to System Settings to grant **DSH Computer Use** Accessibility and Screen Recording, and each turns green once allowed. DSH Computer Use is DeepSeek's official helper, which reads the screen and clicks for Deepfall. **Deepfall** asks for the microphone separately; typing works without it. You can check them any time under Settings › Permissions.
@@ -201,7 +228,7 @@ On 0.16.x or earlier, upgrade by hand this once. Download the new `.dmg` from th
 <details>
 <summary><strong>Manual install, building from source and other paths</strong></summary>
 
-- **Manual download**　From the [latest release page](https://github.com/kingcharleslzy-ai/deepfall/releases/latest), download `install.sh`, `SHA256SUMS` and `dsh-flash-control-<version>.tgz` into one directory and run `sh install.sh --tgz dsh-flash-control-<version>.tgz` (put the version you downloaded in place of `<version>`, for example `0.23.0`). The script checks the package against `SHA256SUMS` first.
+- **Manual download**　From the [latest release page](https://github.com/kingcharleslzy-ai/deepfall/releases/latest), download `install.sh`, `SHA256SUMS` and `dsh-flash-control-<version>.tgz` into one directory and run `sh install.sh --tgz dsh-flash-control-<version>.tgz` (put the version you downloaded in place of `<version>`, for example `0.24.0`). The script checks the package against `SHA256SUMS` first.
 - **A specific version**　`DEEPFALL_VERSION=x.y.z sh install.sh` installs one release. Without it, the latest release is installed.
 - **Build from source**　You need an Xcode toolchain with a macOS 15.4 or newer SDK. In the source directory run `npm ci && npm run build && npm pack`, which writes `dsh-flash-control-<version>.tgz`, then `sh packaging/install.sh --tgz dsh-flash-control-<version>.tgz`. To build your own `.dmg`, run `sh packaging/build-dmg.sh`.
 - **English messages**　Put `DEEPFALL_LANG=en` in front of `sh` in any of these commands.
@@ -246,7 +273,7 @@ Add apps you want left alone, such as banking or chat, under Settings › App bl
 ### About voice
 
 - The mic is on only while the panel is open and shows Listening. Hiding the panel, clicking the microphone icon or locking the screen turns it off at once.
-- Speech is detected on your computer first. Only spoken segments go to DeepSeek (or to GPT or Gemini when you picked one of them) for transcription; with an invite code they reach OpenAI through Deepfall's relay. The text is then handled exactly like typed input. One segment can last about two minutes.
+- Speech is detected on your computer first. Only spoken segments go to DeepSeek (or to GPT or Gemini when you picked one of them) for transcription; with an invite code they reach OpenAI through Deepfall's relay. An address of your own doesn't handle voice, so without DeepSeek connected you type. The text is then handled exactly like typed input. One segment can last about two minutes.
 - Speaking during a task counts as a change of instruction. For a long task in a noisy room, hide the panel. The task keeps running.
 
 ### Background service and command line
@@ -269,9 +296,9 @@ These answer in the language Deepfall is set to; put `DEEPFALL_LANG=en` or `DEEP
 ## Permissions and privacy
 
 - **One consent.** Once macOS grants Accessibility and Screen Recording, Deepfall may read and control any app without asking app by app. Put apps you want left alone on the block list.
-- **What goes to the model.** Your instructions, text from app controls and screenshots of target windows go only to the company you picked, DeepSeek by default. With voice, the recordings of spoken segments also go to the company that recognizes them. If you use an invite code, all of this goes through Deepfall's relay on the way to OpenAI. Keep passwords and verification codes out of the panel.
+- **What goes to the model.** Your instructions, text from app controls, screenshots of target windows and files it reads for you go only to the company you picked, DeepSeek by default, or to the address you entered. With voice, the recordings of spoken segments also go to the company that recognizes them. If you use an invite code, all of this goes through Deepfall's relay on the way to OpenAI. Keep passwords and verification codes out of the panel.
 - **What it will not do for you.** Passwords, verification codes, sign-ins and system permission prompts are yours alone. Deleting, paying, sending or installing happens only when your own words say so. It never force quits a desktop app you are using.
-- **Desktop, Downloads and Documents.** The first time it needs a file in one of these folders, or saves you a new file in Documents because you didn't say where, macOS asks once on behalf of **Deepfall** and shows why. Setup can also ask for all three at once, if you like. After a refusal, new files stay in Deepfall's own data folder and the answer says where; Settings › Permissions leads you to System Settings to turn it back on. It only reads the file you named or the folder you asked it to tidy, and never looks through other folders to test access.
+- **Desktop, Downloads and Documents.** The first time it needs a file in one of these folders, or saves you a new file in Documents because you didn't say where, macOS asks once on behalf of **Deepfall** and shows why. Setup can also ask for all three at once, if you like. After a refusal, new files stay in Deepfall's own data folder and the answer says where; Settings › Permissions leads you to System Settings to turn it back on. It only reads the file you named or the folder you asked it to tidy, and never looks through other folders to test access. If iCloud keeps your Desktop & Documents folders, files saved in Documents are uploaded to your iCloud as well; the same goes for OneDrive on Windows when it backs up Documents.
 - **Calendar and Reminders.** The first time it creates a reminder or an event, macOS asks once for Reminders and once for Calendar, on behalf of the **Deepfall** panel. After a refusal it does not ask again; you can change it in System Settings at any time.
 - **Two touchpoints with your everyday DSH.** Sign-in: when you choose to reuse it, Deepfall reads the sign-in your everyday DSH has saved in order to reach DeepSeek. With its own API key stored, it uses only that. System permissions: Accessibility and Screen Recording are granted to the official DSH Computer Use helper. Beyond these, the two are unrelated.
 - **Update checks.** Only a signed version list is downloaded and nothing about you is sent. With **Check for updates automatically** off, it does not go online to check on its own.

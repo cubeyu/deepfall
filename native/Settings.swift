@@ -598,7 +598,7 @@ struct SettingsView: View {
                 Button(tr("保存")) { model.app.saveMemo(Quick.lines(text), draft: text) }.buttonStyle(.borderedProminent).tint(whaleBlue).disabled(model.app.memoSaving != nil)
             }
             if !model.memoNote.isEmpty { caption(model.memoNote) }
-        } header: { Text(tr("小本子")) } footer: { caption(tr("这里的话存在本机，启用后会随新对话发给你选的那家模型。别写密码。改了从下次新对话起生效。")) }
+        } header: { Text(tr("小本子")) } footer: { caption(tr("这里的话存在本机，启用后会随新对话发给你选的模型。别写密码。改了从下次新对话起生效。")) }
     }
 
     @ViewBuilder var experience: some View {

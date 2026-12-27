@@ -4,6 +4,28 @@
 
 What changed for people using Deepfall, newest first. The date under each heading is the release date (UTC), and the link next to it is that release's page with its installers. Versions before 0.14.0 are on the [releases page](https://github.com/kingcharleslzy-ai/deepfall/releases).
 
+## What's new in 0.24.0
+
+<sub>2026-12-27 · [v0.24.0](https://github.com/kingcharleslzy-ai/deepfall/releases/tag/v0.24.0)</sub>
+
+- **A new file you didn't say where to save now goes to your Documents folder.** That includes a document made inside an app. The answer gives the file's name and where it is, and a file that already has that name is never replaced; the new one gets another name. We got this wrong before. On the Mac these files sat in the system's temporary folder: a restart deleted them, and so did macOS itself once they had been left alone for more than three days. On Windows they were not lost, but buried in Deepfall's own data folder and hard to find.
+- **Finding files made earlier.** On the Mac, a file made in the last three days is still there if you haven't restarted since: press ⇧⌘G in Finder, enter `/tmp/deepfall-cwd` and move what you want to another folder. After a restart, or if it is older, macOS has most likely deleted it and it can't be brought back. On Windows they are all still there: open File Explorer and enter `%LOCALAPPDATA%\Deepfall\Data\cwd` in the address bar.
+- **The first time it saves to Documents, macOS asks you once.** If you say no, the file stays in Deepfall's own data folder. A restart doesn't delete it and the answer says where it is, but **Uninstall everything…** removes it with the rest. Take your time with the question: the task waits for you. That step used to be cut off after 15 seconds.
+- **If you use iCloud or OneDrive, keep this in mind.** When iCloud keeps your Desktop & Documents folders, or OneDrive backs up Documents, new files saved there are uploaded too. If you don't want that, name another folder when you ask.
+- **You can enter an API address of your own: another provider's model, or one running on your computer (Mac and Windows).** Pick **Custom** under Settings › Model and fill in the address, the model name and the key. The API has to be compatible with OpenAI's, and the model has to take images and call tools. Enter the address exactly as your provider gives it. You can do it the first time you open Deepfall too: the page where you connect a model has a new line at the bottom, **None of these? Enter your own address**. The [README](README.en.md#use-an-address-of-your-own) explains each box.
+- **It is tested before it is saved.** **Test and save** sends a few very small real requests, billed at your provider's prices. If something is wrong, it says what: the address doesn't open, the key isn't accepted, there is no such model, it can't read images, or it can't call tools.
+- **Your screenshots and instructions go to the address you enter.** What happens to them there is up to its own terms. The key goes only to that address and has to be entered again for a new one. An address of your own doesn't handle voice: with DeepSeek connected, your recordings go to DeepSeek; without it, you type and can't talk.
+- **We have not run an address of your own against a real service yet,** only against a stand-in we built ourselves. Passing the test doesn't mean every task will go well. If something goes wrong, please [tell us](https://github.com/kingcharleslzy-ai/deepfall/issues/new).
+- **When a switch to another model is refused, what you say right after no longer goes to the old company.** A switch can be refused while a task has not quite stopped. Your recording was still sent to the old company then; now Deepfall tells you that nothing was switched and nothing was sent.
+- **A model that could not be switched to is no longer switched to by itself after a restart (Mac).**
+- **When an app's window doesn't come to the front, Deepfall tries once more (Windows).** Before, that alone failed the step.
+- **Uninstall everything… now removes the optional office extension too (Mac).** It used to leave about 122 MB behind.
+- **What an uninstall leaves behind is spelled out (Windows).** Saved keys stay in Windows Credential Manager; if you don't want that, delete them under Settings › Model before uninstalling. The About page now says so.
+- **If a permission is on but still shows gray, Settings tells you where to restart the background service (Mac).** That page used to say a restart was never needed, which was wrong. In setup, **Restart background service** can also be clicked again after half a minute when nothing came of it.
+- **After you change the language, a message such as “wrong key” no longer stays in the old one (Mac).**
+- **The welcome page, the notes and the microphone prompt are now accurate about who gets what.** They count an address of your own, and the welcome page says that what Deepfall reads goes to the model too.
+- **Coming from 0.23.0, no background component has changed, so nothing is downloaded again.** From an earlier version, the Mac usually fetches a few MB, and Windows downloads the whole runtime again, so the first start takes longer.
+
 ## What's new in 0.23.0
 
 <sub>2026-12-26 · [v0.23.0](https://github.com/kingcharleslzy-ai/deepfall/releases/tag/v0.23.0)</sub>

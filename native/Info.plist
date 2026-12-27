@@ -7,8 +7,8 @@
 <key>CFBundleExecutable</key><string>Deepfall</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>2300</string>
-<key>CFBundleShortVersionString</key><string>0.23.0</string>
+<key>CFBundleVersion</key><string>2400</string>
+<key>CFBundleShortVersionString</key><string>0.24.0</string>
 <key>CFBundleDevelopmentRegion</key><string>en</string>
 <key>LSUIElement</key><true/>
 <key>LSMinimumSystemVersion</key><string>15.4</string>
@@ -22,7 +22,7 @@
 <key>SURequireFeedBundleIdentifier</key><true/>
 <key>SUAllowsPackageUpdates</key><false/>
 <key>SUSignedFeedFailureExpirationInterval</key><integer>0</integer>
-<key>NSMicrophoneUsageDescription</key><string>Deepfall only listens while its panel is open with voice on. Each time you pause, what you said goes to the AI company you picked to be turned into text (DeepSeek does this for Kimi). Close the panel and the mic is off.</string>
+<key>NSMicrophoneUsageDescription</key><string>Deepfall only listens while its panel is open with voice on. Each time you pause, what you said goes to the AI company you picked to be turned into text (to DeepSeek if you use Kimi or your own address). Close the panel and the mic is off.</string>
 <key>NSRemindersFullAccessUsageDescription</key><string>When you ask Deepfall to add a reminder, it goes straight into Reminders without clicking through the app.</string>
 <key>NSCalendarsFullAccessUsageDescription</key><string>When you ask Deepfall to add an event, it goes straight into Calendar without clicking through the app.</string>
 <key>NSDesktopFolderUsageDescription</key><string>Used only when you ask Deepfall to read, change or tidy up files on your Desktop.</string>

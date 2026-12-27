@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/kingcharleslzy-ai/deepfall/releases/latest"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-macOS%20.dmg%20%C2%B7%20%E7%BA%A6%2012.8%20MB-0A84FF?style=for-the-badge&logo=apple&logoColor=white" height="48" alt="下载 Mac 版（.dmg，约 12.8 MB）"></a>
+  <a href="https://github.com/kingcharleslzy-ai/deepfall/releases/latest"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-macOS%20.dmg%20%C2%B7%20%E7%BA%A6%2012.9%20MB-0A84FF?style=for-the-badge&logo=apple&logoColor=white" height="48" alt="下载 Mac 版（.dmg，约 12.9 MB）"></a>
   <a href="https://github.com/kingcharleslzy-ai/deepfall/releases/latest"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Windows%20.exe%20%C2%B7%20%E7%BA%A6%2022%20MB-0078D4?style=for-the-badge" height="48" alt="下载 Windows 版（.exe，约 22 MB）"></a>
   <br>
   <sub>两个按钮都打开同一个发布页：Mac 点 <code>Deepfall-版本号.dmg</code>，Windows 点 <code>Deepfall-Setup-win-x64.exe</code>（另有约 14.5 MB 免安装便携版）</sub>
@@ -27,9 +27,9 @@
   <a href="README.en.md"><strong>English</strong></a>　·　<a href="#安装">安装</a>　·　<a href="#权限和隐私">隐私</a>　·　<a href="#常见问题">常见问题</a>　·　<a href="CHANGELOG.md">更新记录</a>　·　<a href="https://github.com/kingcharleslzy-ai/deepfall/issues/new">反馈</a>
 </p>
 
-- **Mac 和 Windows 都是原生应用。** Mac 版是带 Apple Developer ID 签名、经苹果公证的 `.dmg`，约 12.8 MB，Apple 芯片和 Intel 通用；Windows 10／11（x64）安装包约 22 MB，也有约 14.5 MB 的免安装便携版。双击就装，不用终端，也不用管理员权限。
+- **Mac 和 Windows 都是原生应用。** Mac 版是带 Apple Developer ID 签名、经苹果公证的 `.dmg`，约 12.9 MB，Apple 芯片和 Intel 通用；Windows 10／11（x64）安装包约 22 MB，也有约 14.5 MB 的免安装便携版。双击就装，不用终端，也不用管理员权限。
 - **国内不开代理也能装好。** 第一次准备后台、安装扩展时，它先各试几秒官方源和国内公共镜像（npmmirror），从快的那个下，下不动自动换，每个文件都按锁定清单校验。
-- **专为 DeepSeek Flash 调优的中文桌控。** 中文界面，直接说中文就行，也可以[换成英文](#界面语言)；默认就用它，点得准、跑得快，你一接手它就让。也可以[换成你自己的 GPT、Gemini 或 Kimi](#换成-gptgemini-或-kimi)。
+- **专为 DeepSeek Flash 调优的中文桌控。** 中文界面，直接说中文就行，也可以[换成英文](#界面语言)；默认就用它，点得准、跑得快，你一接手它就让。也可以[换成你自己的 GPT、Gemini 或 Kimi](#换成-gptgemini-或-kimi)，或者[自己填一个接口地址](#自己填接口地址)。
 - **干活过程看得见，随时能改口、能叫停。** 标题栏实时显示模型对这一步的说明和「第 N 步 · 已用 X 秒」；再说一句就按新要求接着做，说“停”或点“停止”就停。
 - **可选一键「办公文档直编」。** 在新手引导或设置里一键装上、一键卸掉，批量改点名的 Word、Excel、PPT 文件时直接在文件层改完，也能读、合并和生成 PDF；不装也照常在应用界面里操作，扩展用的 Python 环境不占主安装包。
 - **桌宠蓝铃，或者极简胶囊。** 默认桌面上住着原创桌宠蓝铃：干活时跟着每一步换动作，在她头顶来回轻蹭会撸头撒花，拖到屏幕边会躲猫猫，3 分钟没动静就盖被子睡着、不再耗电；不想要就右键一键切回低调的极简胶囊。
@@ -55,7 +55,7 @@
 
 做到一半想改主意？直接再说一句“换成青岛，保留这张图”，它会停稳、重新看窗口，按新要求接着做。说“停”“停下”“取消”就是叫停。
 
-**最新 0.23.0**：能换模型了，DeepSeek、GPT、Gemini、Kimi 四选一，填上你自己的 Key 就能用，不换就还是 DeepSeek；想省就用 DeepSeek，想快就用 GPT，Kimi 我们还没拿真 Key 跑过整件活。有英文界面了，新装的跟随系统，老用户还是中文，在设置第一页能换。有邀请码就能不填 Key，直接用 GPT 6.2 Sol 试用，OpenAI 不支持的地区用不了。另外，Key 不对、额度用完、网络连不上，都会说清是哪家、怎么办；Windows 也能选思考等级了；Mac 上空着的输入条不再拦住升级。[全部更新记录 →](CHANGELOG.md)
+**最新 0.24.0**：你没说存哪的新文件，现在存进“文稿”（Windows 是“文档”），做完告诉你文件名和位置；以前 Mac 上放在临时文件夹里，重启就没了。能自己填接口地址了：别家的模型、自己电脑上跑的模型，只要兼容 OpenAI 的接口、能看图、会调工具，就可以试着接，见[自己填接口地址](#自己填接口地址)。还修了几处小毛病，比如换模型没换成时，紧跟着说的那句话不会再发给原来那家。[全部更新记录 →](CHANGELOG.md)
 
 <p align="center">
   <img src="assets/v019-bluebell-light.png" width="48%" alt="浅色主题：桌面上坐着蓝发女仆装、带鱼尾的小桌宠蓝铃，她头顶弹出白色磨砂玻璃输入条，里面写着“想让我帮你做什么？”，右边是发送和麦克风按钮">
@@ -68,7 +68,7 @@
 
 - **说人话就行。** 按快捷键直接开口，或点一下小窗打字。Chrome、WPS、Finder 和其他桌面应用，它自己点、自己输、自己核对。
 - **不跟你抢鼠标。** 你在别的应用里动鼠标、滚动、打字，它照常干活；你一碰它正在操作的那个应用，它立刻停手让给你，等你停手 3 秒，重新看一遍窗口再接着做。
-- **下载即用，不动你的环境。** Mac 是一个约 12.8 MB 的 `.dmg`，拖进“应用程序”双击打开；Windows 是一个约 22 MB 的安装包，双击装好。新手引导自动装好后台。独立后台、独立数据目录、零监听端口，日常 DSH 里的插件、钩子和补丁它一概不加载。
+- **下载即用，不动你的环境。** Mac 是一个约 12.9 MB 的 `.dmg`，拖进“应用程序”双击打开；Windows 是一个约 22 MB 的安装包，双击装好。新手引导自动装好后台。独立后台、独立数据目录、零监听端口，日常 DSH 里的插件、钩子和补丁它一概不加载。
 
 <p align="center">
   <img src="assets/09-hero-workspace.png" width="100%" alt="Deepfall 实拍：屏幕顶部的小窗显示“执行中”和红色“停止”按钮，下方浏览器正在自动搜索资料">
@@ -111,14 +111,14 @@ Deepfall 自带一个无界面的专用 [DeepSeek Harness](https://github.com/de
 
 | 你的电脑 | 下载这个 | 大小 |
 | --- | --- | --- |
-| Mac（macOS 15.4+，Apple 芯片或 Intel） | `Deepfall-版本号.dmg`，见[方式一](#方式一推荐零终端下载-dmg) | 约 12.8 MB |
+| Mac（macOS 15.4+，Apple 芯片或 Intel） | `Deepfall-版本号.dmg`，见[方式一](#方式一推荐零终端下载-dmg) | 约 12.9 MB |
 | Mac，习惯用终端 | 一行命令，见[方式二](#方式二命令行安装) | — |
 | Windows 10／11（x64） | `Deepfall-Setup-win-x64.exe`，见 [Windows 版](#windows-版) | 约 22 MB |
 | Windows，不想安装 | 便携版 `DeepfallApp-win-Portable.zip` | 约 14.5 MB |
 
 ### 方式一（推荐，零终端）：下载 `.dmg`
 
-1. 打开 [最新发布页](https://github.com/kingcharleslzy-ai/deepfall/releases/latest)，下载里面的 **`.dmg` 安装包**（文件名是 `Deepfall-版本号.dmg`，约 12.8 MB，Apple Silicon 与 Intel 通用）。安装包带 Apple Developer ID 签名并通过苹果官方公证，双击打开不会被系统拦截。
+1. 打开 [最新发布页](https://github.com/kingcharleslzy-ai/deepfall/releases/latest)，下载里面的 **`.dmg` 安装包**（文件名是 `Deepfall-版本号.dmg`，约 12.9 MB，Apple Silicon 与 Intel 通用）。安装包带 Apple Developer ID 签名并通过苹果官方公证，双击打开不会被系统拦截。
 2. 打开 `.dmg`，把 `Deepfall` 拖进“应用程序”，再双击打开。
 3. 第一次安装就跟着 6 步新手引导走完：引导会联网自动装好专用后台（新电脑没装过 DSH 或 Node.js 也会自动装好，视网络 1～5 分钟，国内不开代理也会自动挑快的源，不碰你的日常 DSH），帮你连上模型（默认 DeepSeek）、打开系统权限（桌面、文稿、下载文件夹可以顺手一键授权，也可以跳过）、选好唤醒快捷键、可选装上「办公文档直编」，最后试跑一句。从旧版升级的，双击打开新应用一次即可，见下面的[从旧版升级](#从旧版升级)。
 
@@ -180,6 +180,33 @@ Deepfall 本身免费开源，调用模型可能产生费用。不要把密钥�
 
 官方安装包可以填邀请码，不用自己的 Key，直接用 GPT 6.2 Sol 试用；试用时截图、指令和录音先经过 Deepfall 的中转，再到 OpenAI。自己编译的没有这个功能。
 
+### 自己填接口地址
+
+上面四家都不是你要的，可以自己填：别家服务商的模型，或者你自己电脑上跑的。在「设置 › 模型」里选“自己填”；第一次打开时，点连接那一页下面的“都不是？自己填接口地址”。
+
+**先看型号行不行。** 要满足三样，缺一样都用不了：
+
+- 接口兼容 OpenAI；
+- 能看图，它要看着屏幕干活；
+- 会调工具，不然它动不了手。
+
+**再填三个框：**
+
+| 填什么 | 怎么填 |
+| --- | --- |
+| 接口地址 | 照服务商写的填，一般以 `/v1` 结尾。外面的地址只收 `https`；这台电脑上和局域网里的，`http` 也行 |
+| 型号名 | 照服务商写的填，一字不差 |
+| API Key | 服务商给你的那把；自己电脑上跑的没有就空着 |
+
+点「试连并保存」，它会**真发几个很小的请求**过去，看这个型号会不会调工具、看不看得清图，费用照那边的价钱算。通了才存进 Mac 钥匙串或 Windows 凭据管理器，然后自动重启后台，当前对话会结束；不通会说清卡在哪一步。只能存一个，换地址要重新填 Key。
+
+用之前要知道：
+
+- **截图和指令会发到你填的那个地址。** 那边留不留、拿去做什么，看它自己的规定，填之前先想好信不信得过。Key 只发给这个地址，出错了也不会换到别家。
+- **它不管听写。** 连了 DeepSeek 的，说话的录音发给 DeepSeek 转成文字；没连 DeepSeek，就先打字，不能说话。
+- **没有联网搜索。** 要查资料，它会直接打开网页。
+- **试通了，不等于什么活都做得好。** 我们还没拿哪家的真服务跑过一件完整的活，碰到问题请[告诉我们](https://github.com/kingcharleslzy-ai/deepfall/issues/new)。Deepfall 按 128K 的上下文来用它，上下文比这小的，活一长可能会出错。
+
 ### 系统授权
 
 引导的“权限”一步会带你为 **DSH Computer Use** 打开“辅助功能”和“屏幕录制”，打开后自动变绿；不同 macOS 版本的位置不同，引导会照你的系统版本说明。麦克风由 **Deepfall** 单独申请，只打字可以不给。以后随时可以在设置窗“系统权限”里查看。
@@ -193,7 +220,7 @@ Deepfall 本身免费开源，调用模型可能产生费用。不要把密钥�
 <details>
 <summary><strong>手动安装、从源码构建、换路径</strong></summary>
 
-- **手动下载发布包**　从[最新发布页](https://github.com/kingcharleslzy-ai/deepfall/releases/latest)下载 `install.sh`、`SHA256SUMS` 和 `dsh-flash-control-版本号.tgz` 到同一个目录，运行 `sh install.sh --tgz dsh-flash-control-版本号.tgz`（“版本号”换成你下载到的那个，例如 `0.23.0`）。脚本会先按 `SHA256SUMS` 校验安装包。
+- **手动下载发布包**　从[最新发布页](https://github.com/kingcharleslzy-ai/deepfall/releases/latest)下载 `install.sh`、`SHA256SUMS` 和 `dsh-flash-control-版本号.tgz` 到同一个目录，运行 `sh install.sh --tgz dsh-flash-control-版本号.tgz`（“版本号”换成你下载到的那个，例如 `0.24.0`）。脚本会先按 `SHA256SUMS` 校验安装包。
 - **指定版本**　`DEEPFALL_VERSION=x.y.z sh install.sh` 安装某一个发布版本；不指定时安装最新发布版本。
 - **从源码构建**　需要支持 macOS 15.4 的 Xcode 工具链。在源码目录运行 `npm ci && npm run build && npm pack`，会生成 `dsh-flash-control-版本号.tgz`，再运行 `sh packaging/install.sh --tgz dsh-flash-control-版本号.tgz`。自己打 `.dmg` 用 `sh packaging/build-dmg.sh`。
 - **换路径**　`DEEPFALL_HOME`、`DEEPFALL_HOST`、`DAILY_DSH_HOME`、`DEEPFALL_NODE_DIR` 可分别覆盖数据目录、宿主目录、日常 DSH 目录和 node 所在目录。
@@ -236,7 +263,7 @@ Deepfall 本身免费开源，调用模型可能产生费用。不要把密钥�
 ### 语音说明
 
 - 只有小窗展开并显示“正在听”时才收音。收起小窗、点麦克风图标或锁屏，麦克风立即关闭。
-- 本机先判断是不是人声，只把说话片段发给 DeepSeek（选了 GPT 或 Gemini 就发给那一家）转成文字，随后当作你打的字执行。单段最长约两分钟。
+- 本机先判断是不是人声，只把说话片段发给 DeepSeek（选了 GPT 或 Gemini 就发给那一家）转成文字，随后当作你打的字执行。自己填的地址不管听写，没连 DeepSeek 就先打字。单段最长约两分钟。
 - 任务进行中说话等于改口。长任务不想被环境人声打断，就把小窗收起来，任务照常跑。
 
 ### 后台服务与命令行
@@ -257,9 +284,9 @@ Deepfall 的后台由系统（`launchd`）托管，经已签名的 `Deepfall` �
 ## 权限和隐私
 
 - **一次授权。** 在 macOS 里允许辅助功能和屏幕录制后，Deepfall 可以查看和操作所有应用，不再逐个询问。不想让它碰的应用放进禁止名单。
-- **发给模型的内容。** 你的指令、应用控件上的文字、目标窗口的截图，只发给你选的那一家，默认是 DeepSeek；用语音时还有说话片段的录音，发给负责识别的那一家。用邀请码试用时，这些先经过 Deepfall 的中转，再到 OpenAI。请不要在小窗里输入密码或验证码。
+- **发给模型的内容。** 你的指令、应用控件上的文字、目标窗口的截图、它替你读的文件，只发给你选的那一家，默认是 DeepSeek；自己填了接口地址的，就发到那个地址。用语音时还有说话片段的录音，发给负责识别的那一家。用邀请码试用时，这些先经过 Deepfall 的中转，再到 OpenAI。请不要在小窗里输入密码或验证码。
 - **它不会替你做的事。** 密码、验证码、登录和系统权限弹窗只能你本人处理。删除、付款、发送、安装这类动作，你原话明确说了才做。它不会强行结束你正在用的桌面应用。
-- **桌面、下载、文稿。** 第一次要读这几个文件夹里的文件，或要把没说存哪的新文件存进“文稿”时，系统以 **Deepfall** 的名义询问一次，并写明用途；也可以在新手引导的权限页点一下可选的「桌面、文稿、下载」按钮，一次问完这三个文件夹。拒绝后，新文件会留在 Deepfall 自己的数据目录里，回答会说在哪；想改主意，可以在设置窗“系统权限”里前往系统设置重新打开。它只读你点名的文件或让它整理的文件夹，不会为了试探权限去翻别的目录。
+- **桌面、下载、文稿。** 第一次要读这几个文件夹里的文件，或要把没说存哪的新文件存进“文稿”时，系统以 **Deepfall** 的名义询问一次，并写明用途；也可以在新手引导的权限页点一下可选的「桌面、文稿、下载」按钮，一次问完这三个文件夹。拒绝后，新文件会留在 Deepfall 自己的数据目录里，回答会说在哪；想改主意，可以在设置窗“系统权限”里前往系统设置重新打开。它只读你点名的文件或让它整理的文件夹，不会为了试探权限去翻别的目录。你要是开了 iCloud 的“桌面与文稿文件夹”，存进“文稿”的文件也会跟着传到你的 iCloud；Windows 上让 OneDrive 备份了“文档”的，也一样。
 - **日历和提醒事项。** 第一次让它新建提醒或日程时，系统会为“提醒事项”和“日历”各问一次授权，由小窗 **Deepfall** 申请；拒绝后它不再追问，可以随时在系统设置里改。
 - **和日常 DSH 的两处交集。** 一是登录：选择复用日常 DSH 登录时，Deepfall 读取日常 DSH 已保存的登录来连 DeepSeek；存了专用 API Key 后就完全用自己的。二是系统授权：辅助功能和屏幕录制授给官方的 DSH Computer Use 辅助程序。除此之外互不相干。
 - **检查更新。** 只下载一份签过名的版本清单，不上传你的个人信息；关掉“启动时自动检查更新”后不再自动联网检查。
