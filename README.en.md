@@ -15,10 +15,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/kingcharleslzy-ai/deepfall/releases/latest"><img src="https://img.shields.io/badge/Download-macOS%20.dmg%20%C2%B7%20about%2012.9%20MB-0A84FF?style=for-the-badge&logo=apple&logoColor=white" height="48" alt="Download for Mac (.dmg, about 12.9 MB)"></a>
-  <a href="https://github.com/kingcharleslzy-ai/deepfall/releases/latest"><img src="https://img.shields.io/badge/Download-Windows%20.exe%20%C2%B7%20about%2022%20MB-0078D4?style=for-the-badge" height="48" alt="Download for Windows (.exe, about 22 MB)"></a>
+  <a href="https://github.com/kingcharleslzy-ai/deepfall/releases/latest"><img src="https://img.shields.io/badge/Download-macOS%20.dmg%20%C2%B7%20about%2013.1%20MB-0A84FF?style=for-the-badge&logo=apple&logoColor=white" height="48" alt="Download for Mac (.dmg, about 13.1 MB)"></a>
+  <a href="https://github.com/kingcharleslzy-ai/deepfall/releases/latest"><img src="https://img.shields.io/badge/Download-Windows%20.exe%20%C2%B7%20about%2022.3%20MB-0078D4?style=for-the-badge" height="48" alt="Download for Windows (.exe, about 22.3 MB)"></a>
   <br>
-  <sub>Both buttons open the same release page: on a Mac pick <code>Deepfall-&lt;version&gt;.dmg</code>, on Windows pick <code>Deepfall-Setup-win-x64.exe</code> (a portable build of about 14.5 MB is there too)</sub>
+  <sub>Both buttons open the same release page: on a Mac pick <code>Deepfall-&lt;version&gt;.dmg</code>, on Windows pick <code>Deepfall-Setup-win-x64.exe</code> (a portable build of about 14.7 MB is there too)</sub>
   <br>
   <sub>If the first run on Windows shows “Windows protected your PC”, click More info → Run anyway; see <a href="#windows">Windows</a></sub>
 </p>
@@ -62,7 +62,7 @@ Changed your mind midway? Say “Make it Monterey and keep that photo.” Deepfa
   <sub>Page on screen: <a href="https://en.wikipedia.org/wiki/Half_Dome">Half Dome</a> on Wikipedia, CC BY-SA 4.0. Photo: Thomas Wolf, www.foto-tw.de, <a href="https://creativecommons.org/licenses/by-sa/3.0">CC BY-SA 3.0</a>.</sub>
 </p>
 
-**Latest: 0.24.0.** A new file you didn't say where to save now goes to your Documents folder; on the Mac it used to sit in a temporary folder and was gone after a restart. On Windows, quitting Deepfall no longer closes the apps it opened. If you already use Deepfall on Windows, save your work in those apps before you update: the old version still closes them when it quits. You can also enter an API address of your own: a model from another provider, or one running on your computer, as long as it speaks OpenAI's API, takes images and calls tools. See [Use an address of your own](#use-an-address-of-your-own). A few small things are fixed too: when a switch to another model is refused, what you say right after no longer goes to the old one. [Full changelog →](CHANGELOG.en.md)
+**New in 0.25.0**　You can keep using other apps while it works. Deepfall pauses when you use the same app. If a background click fails, Deepfall brings the window to the front and tries again. It only borrows your mouse and keyboard if that fails too. The panel tells you when. Move the mouse and it pauses. You can turn this off in Settings › Experience. Deepfall now uses DSH 0.4 to control your computer. The first time you open Deepfall after upgrading, it downloads about 68 MB extra on Mac or 134 MB on Windows. **Updating from a Windows version older than 0.24.0? Save your work first.** The old version closes the apps it opened when it quits. [Full changelog →](CHANGELOG.en.md)
 
 <p align="center">
   <img src="assets/en-bluebell-light.png" width="48%" alt="Light theme: Bluebell, a small blue-haired pet in a maid dress with a fish tail, sits on the desktop under an input bar that reads “What can I do for you?”">
@@ -108,10 +108,10 @@ You need no administrator rights, and nothing else has to be installed first. Ev
 
 | Your computer | Download | Size |
 | --- | --- | --- |
-| Mac (macOS 15.4+, Apple Silicon or Intel) | `Deepfall-<version>.dmg`, see [Option 1](#option-1-recommended-no-terminal-download-the-dmg) | about 12.9 MB |
+| Mac (macOS 15.4+, Apple Silicon or Intel) | `Deepfall-<version>.dmg`, see [Option 1](#option-1-recommended-no-terminal-download-the-dmg) | about 13.1 MB |
 | Mac, if you prefer Terminal | one command, see [Option 2](#option-2-command-line) | — |
-| Windows 10/11 (x64) | `Deepfall-Setup-win-x64.exe`, see [Windows](#windows) | about 22 MB |
-| Windows, without installing | portable `DeepfallApp-win-Portable.zip` | about 14.5 MB |
+| Windows 10/11 (x64) | `Deepfall-Setup-win-x64.exe`, see [Windows](#windows) | about 22.3 MB |
+| Windows, without installing | portable `DeepfallApp-win-Portable.zip` | about 14.7 MB |
 
 In mainland China it installs without a proxy: it downloads from the official source or a public mirror, whichever is faster, and checks every file against a locked list.
 
@@ -145,9 +145,9 @@ For 64-bit (x64) PCs with Windows 10 or 11. It installs for the current user onl
 2. Double-click it. The installer has no commercial Windows code-signing certificate for now, so the first run may show “Windows protected your PC”: click **More info → Run anyway**.
 3. A Deepfall icon appears in the notification area and Bluebell on the desktop. Press <kbd>Alt</kbd> + <kbd>Space</kbd> or click Bluebell to talk or type. Click the tray icon or right-click Bluebell for the menu.
 
-The first time it opens, it downloads about 173 MB, usually in a few minutes: the Node.js runtime and DeepSeek's official background engine, at the versions this release was tested with. The Model page in Settings shows the progress and can cancel it. After a dropped connection, press **Retry** to carry on where it stopped. You can save your key meanwhile.
+The first time it opens, it downloads about 176 MB, usually in a few minutes: the Node.js runtime and DeepSeek's official background engine, at the versions this release was tested with. The Model page in Settings shows the progress and can cancel it. After a dropped connection, press **Retry** to carry on where it stopped. You can save your key meanwhile.
 
-Both live in `%LOCALAPPDATA%\Deepfall\Runtime`, and the portable build shares them. Upgrading Deepfall downloads nothing again while the engine stays the same; when the engine moves on, the new one is installed first and the old set is then removed by itself. Uninstalling Deepfall leaves that folder; delete it by hand (about 600 MB) if you no longer need it. The portable build never adds itself to startup.
+Both live in `%LOCALAPPDATA%\Deepfall\Runtime`, and the portable build shares them. Upgrading Deepfall downloads nothing again while the engine stays the same; when the engine moves on, the new one is installed first and the old set is then removed by itself. Uninstalling Deepfall leaves that folder; delete it by hand (about 630 MB) if you no longer need it. The portable build never adds itself to startup.
 
 How it differs from the Mac: there is no office document conversion engine (“Edit Office files in place” still installs in one click, and Deepfall can always work in the windows of your office apps), the command line is PowerShell, and keys are kept in Windows Credential Manager.
 
@@ -229,7 +229,7 @@ On 0.16.x or earlier, upgrade by hand this once. Download the new `.dmg` from th
 <details>
 <summary><strong>Manual install, building from source and other paths</strong></summary>
 
-- **Manual download**　From the [latest release page](https://github.com/kingcharleslzy-ai/deepfall/releases/latest), download `install.sh`, `SHA256SUMS` and `dsh-flash-control-<version>.tgz` into one directory and run `sh install.sh --tgz dsh-flash-control-<version>.tgz` (put the version you downloaded in place of `<version>`, for example `0.24.0`). The script checks the package against `SHA256SUMS` first.
+- **Manual download**　From the [latest release page](https://github.com/kingcharleslzy-ai/deepfall/releases/latest), download `install.sh`, `SHA256SUMS` and `dsh-flash-control-<version>.tgz` into one directory and run `sh install.sh --tgz dsh-flash-control-<version>.tgz` (put the version you downloaded in place of `<version>`, for example `0.25.0`). The script checks the package against `SHA256SUMS` first.
 - **A specific version**　`DEEPFALL_VERSION=x.y.z sh install.sh` installs one release. Without it, the latest release is installed.
 - **Build from source**　You need an Xcode toolchain with a macOS 15.4 or newer SDK. In the source directory run `npm ci && npm run build && npm pack`, which writes `dsh-flash-control-<version>.tgz`, then `sh packaging/install.sh --tgz dsh-flash-control-<version>.tgz`. To build your own `.dmg`, run `sh packaging/build-dmg.sh`.
 - **English messages**　Put `DEEPFALL_LANG=en` in front of `sh` in any of these commands.

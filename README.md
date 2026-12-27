@@ -15,10 +15,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/kingcharleslzy-ai/deepfall/releases/latest"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-macOS%20.dmg%20%C2%B7%20%E7%BA%A6%2012.9%20MB-0A84FF?style=for-the-badge&logo=apple&logoColor=white" height="48" alt="下载 Mac 版（.dmg，约 12.9 MB）"></a>
-  <a href="https://github.com/kingcharleslzy-ai/deepfall/releases/latest"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Windows%20.exe%20%C2%B7%20%E7%BA%A6%2022%20MB-0078D4?style=for-the-badge" height="48" alt="下载 Windows 版（.exe，约 22 MB）"></a>
+  <a href="https://github.com/kingcharleslzy-ai/deepfall/releases/latest"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-macOS%20.dmg%20%C2%B7%20%E7%BA%A6%2013.1%20MB-0A84FF?style=for-the-badge&logo=apple&logoColor=white" height="48" alt="下载 Mac 版（.dmg，约 13.1 MB）"></a>
+  <a href="https://github.com/kingcharleslzy-ai/deepfall/releases/latest"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Windows%20.exe%20%C2%B7%20%E7%BA%A6%2022.3%20MB-0078D4?style=for-the-badge" height="48" alt="下载 Windows 版（.exe，约 22.3 MB）"></a>
   <br>
-  <sub>两个按钮都打开同一个发布页：Mac 点 <code>Deepfall-版本号.dmg</code>，Windows 点 <code>Deepfall-Setup-win-x64.exe</code>（另有约 14.5 MB 免安装便携版）</sub>
+  <sub>两个按钮都打开同一个发布页：Mac 点 <code>Deepfall-版本号.dmg</code>，Windows 点 <code>Deepfall-Setup-win-x64.exe</code>（另有约 14.7 MB 免安装便携版）</sub>
   <br>
   <sub>Windows 首次运行若提示“Windows 已保护你的电脑”，点「更多信息 → 仍要运行」，见 <a href="#windows-版">Windows 版</a></sub>
 </p>
@@ -27,7 +27,7 @@
   <a href="README.en.md"><strong>English</strong></a>　·　<a href="#安装">安装</a>　·　<a href="#权限和隐私">隐私</a>　·　<a href="#常见问题">常见问题</a>　·　<a href="CHANGELOG.md">更新记录</a>　·　<a href="https://github.com/kingcharleslzy-ai/deepfall/issues/new">反馈</a>
 </p>
 
-- **Mac 和 Windows 都是原生应用。** Mac 版是带 Apple Developer ID 签名、经苹果公证的 `.dmg`，约 12.9 MB，Apple 芯片和 Intel 通用；Windows 10／11（x64）安装包约 22 MB，也有约 14.5 MB 的免安装便携版。双击就装，不用终端，也不用管理员权限。
+- **Mac 和 Windows 都是原生应用。** Mac 版是带 Apple Developer ID 签名、经苹果公证的 `.dmg`，约 13.1 MB，Apple 芯片和 Intel 通用；Windows 10／11（x64）安装包约 22.3 MB，也有约 14.7 MB 的免安装便携版。双击就装，不用终端，也不用管理员权限。
 - **国内不开代理也能装好。** 第一次准备后台、安装扩展时，它先各试几秒官方源和国内公共镜像（npmmirror），从快的那个下，下不动自动换，每个文件都按锁定清单校验。
 - **专为 DeepSeek Flash 调优的中文桌控。** 中文界面，直接说中文就行，也可以[换成英文](#界面语言)；默认就用它，点得准、跑得快，你一接手它就让。也可以[换成你自己的 GPT、Gemini 或 Kimi](#换成-gptgemini-或-kimi)，或者[自己填一个接口地址](#自己填接口地址)。
 - **干活过程看得见，随时能改口、能叫停。** 标题栏实时显示模型对这一步的说明和「第 N 步 · 已用 X 秒」；再说一句就按新要求接着做，说“停”或点“停止”就停。
@@ -55,7 +55,7 @@
 
 做到一半想改主意？直接再说一句“换成青岛，保留这张图”，它会停稳、重新看窗口，按新要求接着做。说“停”“停下”“取消”就是叫停。
 
-**最新 0.24.0**：你没说存哪的新文件，现在存进“文稿”（Windows 是“文档”）；以前 Mac 上放在临时文件夹里，重启就没了。Windows 上退出 Deepfall，不会再把它打开的软件一起关掉；已经在用 Windows 版的，升级前先把那些软件存好盘，旧版退出时还是会关。能自己填接口地址了：别家的模型、自己电脑上跑的模型，只要兼容 OpenAI 的接口、能看图、会调工具，就可以试着接，见[自己填接口地址](#自己填接口地址)。还修了几处小毛病，比如换模型没换成时，紧跟着说的那句话不会再发给原来那家。[全部更新记录 →](CHANGELOG.md)
+**最新 0.25.0**　你用别的软件，它照常干活。你一碰它正在操作的那个，它就停手。后台实在点不动，它先把窗口切到前面再试，还不行才借一下你的鼠标和键盘。借的时候小窗会写明，你一动它就停。不想借，在「设置 › 体验」里关掉。Deepfall 操作电脑用的那一层换到了 DSH 0.4。从旧版升上来的，第一次打开 Mac 要多下约 68 MB，Windows 约 134 MB。**从 0.24.0 以前的 Windows 版升级，先存好 Deepfall 打开的文件。** 旧版退出会连同那些软件一起关掉。[全部更新记录 →](CHANGELOG.md)
 
 <p align="center">
   <img src="assets/v019-bluebell-light.png" width="48%" alt="浅色主题：桌面上坐着蓝发女仆装、带鱼尾的小桌宠蓝铃，她头顶弹出白色磨砂玻璃输入条，里面写着“想让我帮你做什么？”，右边是发送和麦克风按钮">
@@ -68,7 +68,7 @@
 
 - **说人话就行。** 按快捷键直接开口，或点一下小窗打字。Chrome、WPS、Finder 和其他桌面应用，它自己点、自己输、自己核对。
 - **平时不抢鼠标。** 你用别的软件，它照常干活。你一碰它正在操作的那个，它马上停手，等你停下 3 秒再接着做。后台实在点不动，它先把窗口切到前面再试，还不行才借一下你的鼠标和键盘。借的时候小窗会写明，你一动它就停。不想借，在「设置 › 体验」里关掉。
-- **下载即用，不动你的环境。** Mac 是一个约 12.9 MB 的 `.dmg`，拖进“应用程序”双击打开；Windows 是一个约 22 MB 的安装包，双击装好。新手引导自动装好后台。独立后台、独立数据目录、零监听端口，日常 DSH 里的插件、钩子和补丁它一概不加载。
+- **下载即用，不动你的环境。** Mac 是一个约 13.1 MB 的 `.dmg`，拖进“应用程序”双击打开；Windows 是一个约 22.3 MB 的安装包，双击装好。新手引导自动装好后台。独立后台、独立数据目录、零监听端口，日常 DSH 里的插件、钩子和补丁它一概不加载。
 
 <p align="center">
   <img src="assets/09-hero-workspace.png" width="100%" alt="Deepfall 实拍：屏幕顶部的小窗显示“执行中”和红色“停止”按钮，下方浏览器正在自动搜索资料">
@@ -111,14 +111,14 @@ Deepfall 自带一个无界面的专用 [DeepSeek Harness](https://github.com/de
 
 | 你的电脑 | 下载这个 | 大小 |
 | --- | --- | --- |
-| Mac（macOS 15.4+，Apple 芯片或 Intel） | `Deepfall-版本号.dmg`，见[方式一](#方式一推荐零终端下载-dmg) | 约 12.9 MB |
+| Mac（macOS 15.4+，Apple 芯片或 Intel） | `Deepfall-版本号.dmg`，见[方式一](#方式一推荐零终端下载-dmg) | 约 13.1 MB |
 | Mac，习惯用终端 | 一行命令，见[方式二](#方式二命令行安装) | — |
-| Windows 10／11（x64） | `Deepfall-Setup-win-x64.exe`，见 [Windows 版](#windows-版) | 约 22 MB |
-| Windows，不想安装 | 便携版 `DeepfallApp-win-Portable.zip` | 约 14.5 MB |
+| Windows 10／11（x64） | `Deepfall-Setup-win-x64.exe`，见 [Windows 版](#windows-版) | 约 22.3 MB |
+| Windows，不想安装 | 便携版 `DeepfallApp-win-Portable.zip` | 约 14.7 MB |
 
 ### 方式一（推荐，零终端）：下载 `.dmg`
 
-1. 打开 [最新发布页](https://github.com/kingcharleslzy-ai/deepfall/releases/latest)，下载里面的 **`.dmg` 安装包**（文件名是 `Deepfall-版本号.dmg`，约 12.9 MB，Apple Silicon 与 Intel 通用）。安装包带 Apple Developer ID 签名并通过苹果官方公证，双击打开不会被系统拦截。
+1. 打开 [最新发布页](https://github.com/kingcharleslzy-ai/deepfall/releases/latest)，下载里面的 **`.dmg` 安装包**（文件名是 `Deepfall-版本号.dmg`，约 13.1 MB，Apple Silicon 与 Intel 通用）。安装包带 Apple Developer ID 签名并通过苹果官方公证，双击打开不会被系统拦截。
 2. 打开 `.dmg`，把 `Deepfall` 拖进“应用程序”，再双击打开。
 3. 第一次安装就跟着 6 步新手引导走完：引导会联网自动装好专用后台（新电脑没装过 DSH 或 Node.js 也会自动装好，视网络 1～5 分钟，国内不开代理也会自动挑快的源，不碰你的日常 DSH），帮你连上模型（默认 DeepSeek）、打开系统权限（桌面、文稿、下载文件夹可以顺手一键授权，也可以跳过）、选好唤醒快捷键、可选装上「办公文档直编」，最后试跑一句。从旧版升级的，双击打开新应用一次即可，见下面的[从旧版升级](#从旧版升级)。
 
@@ -140,11 +140,11 @@ curl -fsSL https://github.com/kingcharleslzy-ai/deepfall/releases/latest/downloa
 
 支持 Windows 10 和 Windows 11 的 64 位（x64）电脑，装在当前用户下，不需要管理员权限，也不用另装 Node.js 或 DSH。
 
-1. 打开 [最新发布页](https://github.com/kingcharleslzy-ai/deepfall/releases/latest)，下载 **`Deepfall-Setup-win-x64.exe`**（约 22 MB）。不想安装的，也可以下载约 14.5 MB 的免安装便携版 `DeepfallApp-win-Portable.zip`，解压后运行里面的 `Deepfall.exe`。
+1. 打开 [最新发布页](https://github.com/kingcharleslzy-ai/deepfall/releases/latest)，下载 **`Deepfall-Setup-win-x64.exe`**（约 22.3 MB）。不想安装的，也可以下载约 14.7 MB 的免安装便携版 `DeepfallApp-win-Portable.zip`，解压后运行里面的 `Deepfall.exe`。
 2. 双击安装。安装包是开源构建，暂时没有 Windows 商业代码签名，第一次运行如果出现“Windows 已保护你的电脑”，点 **「更多信息 → 仍要运行」** 即可。
 3. 装好后右下角托盘出现 Deepfall 图标，桌面上是蓝铃。按 <kbd>Alt</kbd> + <kbd>空格</kbd> 或点蓝铃开始说话、打字；托盘图标和右键蓝铃是同一份菜单：显示或收起小窗、看看我在忙啥、继续任务、停止当前任务、切回极简胶囊、设置…、重启后台、退出 Deepfall。
 
-第一次打开要联网准备约 173 MB：Node.js 运行环境和 DeepSeek 官方后台引擎，按发布时测过的版本装好，一般几分钟。国内不开代理也行：它会先各试几秒官方源和国内公共镜像（npmmirror），从快的那个下，下不动自动换另一个，下好的文件都按锁定清单逐个校验。设置窗“模型”页能看到进度，可以取消，断网后点「重试」从断点接着来；这期间填好密钥也不会打断它。它们放在 `%LOCALAPPDATA%\Deepfall\Runtime`，升级 Deepfall 时引擎版本没变就不用重下，换了新引擎会装好新的再自动删掉旧的那套；卸载 Deepfall 不会删它，不用了可以手动删掉这个文件夹（约 600 MB）。便携版 `DeepfallApp-win-Portable.zip` 和安装版共用这份运行环境，也不会添加开机自启。
+第一次打开要联网准备约 176 MB：Node.js 运行环境和 DeepSeek 官方后台引擎，按发布时测过的版本装好，一般几分钟。国内不开代理也行：它会先各试几秒官方源和国内公共镜像（npmmirror），从快的那个下，下不动自动换另一个，下好的文件都按锁定清单逐个校验。设置窗“模型”页能看到进度，可以取消，断网后点「重试」从断点接着来；这期间填好密钥也不会打断它。它们放在 `%LOCALAPPDATA%\Deepfall\Runtime`，升级 Deepfall 时引擎版本没变就不用重下，换了新引擎会装好新的再自动删掉旧的那套；卸载 Deepfall 不会删它，不用了可以手动删掉这个文件夹（约 630 MB）。便携版 `DeepfallApp-win-Portable.zip` 和安装版共用这份运行环境，也不会添加开机自启。
 
 和 Mac 版的不同：不带办公文档转换引擎（「办公文档直编」扩展照样可以一键装，也可以直接在 WPS、Office 的界面里操作），命令行用 PowerShell，密钥存在 Windows 凭据管理器里。
 
@@ -220,7 +220,7 @@ Deepfall 本身免费开源，调用模型可能产生费用。不要把密钥�
 <details>
 <summary><strong>手动安装、从源码构建、换路径</strong></summary>
 
-- **手动下载发布包**　从[最新发布页](https://github.com/kingcharleslzy-ai/deepfall/releases/latest)下载 `install.sh`、`SHA256SUMS` 和 `dsh-flash-control-版本号.tgz` 到同一个目录，运行 `sh install.sh --tgz dsh-flash-control-版本号.tgz`（“版本号”换成你下载到的那个，例如 `0.24.0`）。脚本会先按 `SHA256SUMS` 校验安装包。
+- **手动下载发布包**　从[最新发布页](https://github.com/kingcharleslzy-ai/deepfall/releases/latest)下载 `install.sh`、`SHA256SUMS` 和 `dsh-flash-control-版本号.tgz` 到同一个目录，运行 `sh install.sh --tgz dsh-flash-control-版本号.tgz`（“版本号”换成你下载到的那个，例如 `0.25.0`）。脚本会先按 `SHA256SUMS` 校验安装包。
 - **指定版本**　`DEEPFALL_VERSION=x.y.z sh install.sh` 安装某一个发布版本；不指定时安装最新发布版本。
 - **从源码构建**　需要支持 macOS 15.4 的 Xcode 工具链。在源码目录运行 `npm ci && npm run build && npm pack`，会生成 `dsh-flash-control-版本号.tgz`，再运行 `sh packaging/install.sh --tgz dsh-flash-control-版本号.tgz`。自己打 `.dmg` 用 `sh packaging/build-dmg.sh`。
 - **换路径**　`DEEPFALL_HOME`、`DEEPFALL_HOST`、`DAILY_DSH_HOME`、`DEEPFALL_NODE_DIR` 可分别覆盖数据目录、宿主目录、日常 DSH 目录和 node 所在目录。
