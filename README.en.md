@@ -35,8 +35,8 @@
 
 - **It does the clicking and typing for you.** Ask in one sentence. Deepfall works in Chrome, Word, Finder and your other desktop apps, then checks the result. With an optional add-on it also edits Word, Excel and PowerPoint files directly, and reads, merges and creates PDFs.
 - **You see every step.** The panel shows what it is doing right now, with the step number and the time. Click the small arrow to watch the code it writes.
-- **You can stop it or change your mind at any time.** Tell it what to change, say “stop” or click **Stop**.
-- **Deepfall usually leaves your mouse alone.** If a background click fails, Deepfall brings the window to the front and tries again. It only borrows your mouse and keyboard if that fails too. The panel tells you when. Move the mouse and it pauses. You can turn this off in Settings › Experience.
+- **You can stop it or change your mind at any time.** Say one more sentence and it carries on with the change. Say “stop” or click **Stop** and it stops.
+- **Deepfall usually leaves your mouse alone.** You can keep using other apps while it works. Click or type in the app Deepfall is using and it pauses right away. It resumes after 3 idle seconds. If a background click fails, Deepfall brings the window to the front and tries again. It only borrows your mouse and keyboard if that fails too. The panel tells you when. Move the mouse and it pauses. You can turn this off in Settings › Experience.
 - **Your choice of model.** DeepSeek Flash is the default and the one Deepfall is tuned for. [GPT, Gemini and Kimi](#switch-to-gpt-gemini-or-kimi) work too, or [enter an address of your own](#use-an-address-of-your-own). Bring your own key, or [try it with an invite code](#got-an-invite-code).
 - **Careful with your data.** Screenshots and instructions go only to the company whose model you picked, or to the address you entered, and voice recordings to the company that recognizes them; with an invite code they pass through Deepfall's relay first. Your key stays in the Mac keychain or Windows Credential Manager. Apps on your block list are off limits.
 - **Mac and Windows, English and Chinese.** Double-click to install, with no terminal and no administrator rights. In English, Deepfall answers in the language you speak to it.
@@ -245,7 +245,7 @@ On 0.16.x or earlier, upgrade by hand this once. Download the new `.dmg` from th
 | Speak an instruction | Press <kbd>⌥</kbd> + <kbd>Space</kbd> and talk. |
 | Type an instruction | Click the panel (or Bluebell), choose **Show panel** in the menu, or double-click Deepfall in Applications. |
 | Change your mind midway | Say or send another line. The task is not canceled. |
-| Step in yourself | Click or type in the app Deepfall is using. While Deepfall borrows your mouse, moving it anywhere pauses the task. After 3 idle seconds Deepfall checks the window again. If you step in repeatedly, it waits longer and eventually waits for you to click Continue. |
+| Step in yourself | Normally, using other apps won’t interrupt Deepfall. Click or type in the app Deepfall is using. While Deepfall borrows your mouse, moving it anywhere pauses the task. After 3 idle seconds Deepfall checks the window again. If you step in repeatedly, it waits longer and eventually waits for you to click Continue. |
 | Bring back a sent line | Press <kbd>↑</kbd> or <kbd>↓</kbd> in the input box. This covers the current conversation only and is cleared when a new one starts. |
 | Send a favorite in one go | Save it as a named quick action in Settings, then pick it from Quick actions in the menu, or type or say its name. |
 | Stop for good | Click **Stop** on the panel, or say “stop”, “cancel” or “never mind” and nothing else. “Stop the timer” is a new instruction, not a stop. <kbd>Esc</kbd> will not end the task. |
