@@ -256,11 +256,11 @@ macOS (`launchd`) starts Deepfall's background process at login, through the sig
 | `deepfall status` | Shows whether the background process, the panel and the computer-use helper are running |
 | `deepfall start` / `deepfall stop` | Starts or stops the background process |
 | `deepfall uninstall` | Removes the login item |
-| `deepfall uninstall --all` | Full uninstall: stops the background process, removes the login item, Deepfall's data folder and its own keychain item. Your everyday DSH is left alone |
+| `deepfall uninstall --all` | Full uninstall: stops the background process, removes the login item, Deepfall's data folder, the optional office extension and its own keychain item. Your everyday DSH is left alone |
 
 These answer in the language Deepfall is set to; put `DEEPFALL_LANG=en` or `DEEPFALL_LANG=zh` in front to pick the other.
 
-**Uninstall**　The easiest way is Settings › About & uninstall › **Uninstall everything…**: it stops the background process, removes the login item, Deepfall's data and its own keychain item, and moves the app to the Trash. From the command line, run `deepfall uninstall --all`, then drag `Deepfall.app` to the Trash.
+**Uninstall**　The easiest way is Settings › About & uninstall › **Uninstall everything…**: it stops the background process, removes the login item, Deepfall's data, the office extension and its own keychain item, and moves the app to the Trash. From the command line, run `deepfall uninstall --all`, then drag `Deepfall.app` to the Trash.
 
 **Batch edits to office files (optional)**　Click Install next to “Edit Office files in place” under Settings › Experience. It downloads about 40 MB and can be removed any time. Deepfall then edits a named docx, xlsx or pptx directly in the file in one pass; without it, Deepfall works in the app window. It lives in its own Python environment (`~/.local/share/deepfall/office-venv` on the Mac, `%LOCALAPPDATA%\Deepfall\office-venv` on Windows) and never touches the system Python. Set `DEEPFALL_OFFICE_PYTHON` to use another Python.
 

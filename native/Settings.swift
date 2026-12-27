@@ -331,7 +331,7 @@ struct SettingsView: View {
             Button(tr("卸载"), role: .destructive) { model.uninstall() }
             Button(tr("取消"), role: .cancel) {}
         } message: {
-            Text(tr("将停止后台、移除登录项，删除 Deepfall 的数据文件夹和专用钥匙串条目，并把 Deepfall 移到废纸篓；你的快捷动作、小本子和导入的皮肤也会一起删掉。日常 DSH 的登录和数据不受影响。此操作不能撤销。"))
+            Text(tr("将停止后台、移除登录项，删除 Deepfall 的数据文件夹、可选的办公扩展和专用钥匙串条目，并把 Deepfall 移到废纸篓；你的快捷动作、小本子和导入的皮肤也会一起删掉。日常 DSH 的登录和数据不受影响。此操作不能撤销。"))
         }
     }
 
@@ -697,7 +697,7 @@ struct SettingsView: View {
         } header: { Text(tr("更新")) }
         Section {
             HStack {
-                caption(model.busy.isEmpty ? tr("停后台、移登录项、删 Deepfall 数据和专用钥匙串条目，再把应用移到废纸篓。") : model.busy)
+                caption(model.busy.isEmpty ? tr("停后台、移登录项、删 Deepfall 数据、办公扩展和专用钥匙串条目，再把应用移到废纸篓。") : model.busy)
                 Spacer()
                 Button(tr("一键完全卸载…"), role: .destructive) { confirming = true }
             }

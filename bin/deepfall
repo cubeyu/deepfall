@@ -17,6 +17,7 @@ label=app.deepfall.host
 domain="gui/$(id -u)"
 plist="${LAUNCH_AGENTS_DIR:-$HOME/Library/LaunchAgents}/$label.plist"
 log="$home/logs/host.log"
+venv="${DEEPFALL_OFFICE_VENV:-$HOME/.local/share/deepfall/office-venv}"
 self="$(cd "$(dirname "$0")" && pwd -P)/$(basename "$0")"
 pids() { pgrep -f "$bin --profile deepfall"; }
 # The signed Deepfall --host parent of this script's run, from the login item or a manual start.
@@ -181,11 +182,13 @@ uninstall)
       rm -rf "$d" || { say "没能删除 ${d}，开机自启项和钥匙串条目都还在，请稍后重试。" "Couldn't delete ${d}. The login item and keychain items are still here. Try again in a bit." >&2; exit 1; }
     done
     rm -f "$plist" || exit 1
+    # The optional office extension is Deepfall's alone too.
+    rm -rf "$venv" "$venv.part"
     defaults delete app.deepfall.panel 2>/dev/null
     for v in "" .openai .gemini .kimi .kimi-intl .custom .trial; do
       while security delete-generic-password -s "app.deepfall.api-key$v" >/dev/null 2>&1; do :; done
     done
-    say "已停止后台，删除了 Deepfall 的数据和专用钥匙串条目；日常 DSH 没有改动。" "Deepfall is stopped, and its data and keychain items are deleted. DSH itself wasn't touched."
+    say "已停止后台，删除了 Deepfall 的数据、办公扩展和专用钥匙串条目；日常 DSH 没有改动。" "Deepfall is stopped, and its data, office extension, and keychain items are deleted. DSH itself wasn't touched."
     exit 0
   fi
   rm -f "$plist" && say "已移除开机自启。" "Deepfall won't start at login anymore."
@@ -198,7 +201,7 @@ office)
   # wheels only, so nothing compiles and the system's /usr/bin/python3 never runs. Each download comes from whichever of
   # the official source and the public domestic mirrors first sends 64 KB, or in English from the official one, the next
   # on failure. No key reaches it.
-  venv="${DEEPFALL_OFFICE_VENV:-$HOME/.local/share/deepfall/office-venv}"; part="$venv.part"; olog="$home/logs/office.log"
+  part="$venv.part"; olog="$home/logs/office.log"
   case "$2" in
   uninstall) rm -rf "$venv" "$part" && say "已卸载办公文档直编。" "Removed. Deepfall won't edit Office files in place anymore."; exit ;;
   install) ;;

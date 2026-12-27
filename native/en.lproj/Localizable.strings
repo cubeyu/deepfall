@@ -468,10 +468,10 @@
 "打开 Deepfall 时自动帮你看看有没有新版，之后每 12 小时再看一次，随时能关" = "Looks when you open Deepfall, then every 12 hours. Turn it off any time.";
 "有新版会弹窗问你，点一次「安装更新」就好；手上有活会等做完再升级。" = "If there's a new version, you'll get a window. Click Install Update and that's it. If a task is running, it finishes first.";
 "卸载" = "Uninstall";
-"停后台、移登录项、删 Deepfall 数据和专用钥匙串条目，再把应用移到废纸篓。" = "Stops the background service, removes the login item, deletes Deepfall's data and keychain items, and moves the app to the Trash.";
+"停后台、移登录项、删 Deepfall 数据、办公扩展和专用钥匙串条目，再把应用移到废纸篓。" = "Stops the background service, removes the login item, deletes Deepfall's data, Office support and keychain items, and moves the app to the Trash.";
 "一键完全卸载…" = "Uninstall everything…";
 "完全卸载 Deepfall？" = "Uninstall Deepfall completely?";
-"将停止后台、移除登录项，删除 Deepfall 的数据文件夹和专用钥匙串条目，并把 Deepfall 移到废纸篓；你的快捷动作、小本子和导入的皮肤也会一起删掉。日常 DSH 的登录和数据不受影响。此操作不能撤销。" = "This stops the background service, removes the login item, deletes Deepfall's data folder and keychain items, and moves Deepfall to the Trash. Your quick actions, notebook and imported skins are deleted too. If you use DSH, its sign-in and data aren't touched. You can't undo this.";
+"将停止后台、移除登录项，删除 Deepfall 的数据文件夹、可选的办公扩展和专用钥匙串条目，并把 Deepfall 移到废纸篓；你的快捷动作、小本子和导入的皮肤也会一起删掉。日常 DSH 的登录和数据不受影响。此操作不能撤销。" = "This stops the background service, removes the login item, deletes Deepfall's data folder, optional Office support and keychain items, and moves Deepfall to the Trash. Your quick actions, notebook and imported skins are deleted too. If you use DSH, its sign-in and data aren't touched. You can't undo this.";
 "卸载没有完成：后台没有退出或文件没有删掉，应用还在，请稍后重试。" = "The uninstall didn't finish. The background service is still running or some files couldn't be deleted. Deepfall is still here, so try again in a bit.";
 
 /* Skins (Mascot.swift) */
