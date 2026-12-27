@@ -49,6 +49,12 @@ final class Onboarding: NSObject, ObservableObject, NSWindowDelegate {
     var restart: () -> Void = {}
     @Published var asked = false
     @Published var restarted = false
+    // This panel goes with the old background: still here that much later, there was no restart (Settings.restart).
+    func again() {
+        restarted = true
+        restart()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 30) { [weak self] in self?.restarted = false }
+    }
     @Published var card: Card { didSet { OnboardingFlow.save(card); setup.forgo(); setup.watch(card == .permissions && window.isVisible) } }
     @Published var busy = ""
     lazy var window: NSWindow = {
@@ -567,7 +573,7 @@ struct OnboardingView: View {
                     if !r.3, r.4 == "Privacy_ScreenCapture", flow.asked {
                         HStack(spacing: 4) {
                             Text(tr("已经打开了，这里还没变绿？")).foregroundStyle(.secondary)
-                            Button(tr("重启后台")) { flow.restarted = true; flow.restart() }.buttonStyle(.link).disabled(flow.restarted)
+                            Button(tr("重启后台")) { flow.again() }.buttonStyle(.link).disabled(flow.restarted)
                         }.font(.caption).padding(.leading, 42)
                     }
                 }

@@ -80,6 +80,7 @@ final class Settings: NSObject, ObservableObject, NSWindowDelegate {
         if !checking { update = "" }
         if officeJob == nil { officeNote = "" }
         (actNote, skinNote) = ("", "")
+        setup.checks = setup.checks.filter { if case .rejected = $0.value { return false } else { return true } }
         if app.memoSaving == nil { memoNote = "" }
     }
 
@@ -505,7 +506,7 @@ struct SettingsView: View {
         Section {
             grant("accessibility", tr("辅助功能"), tr("DSH Computer Use · 替你点按和输入"), setup.accessibility ? 1 : -1, "Privacy_Accessibility", core: true)
             grant("rectangle.dashed.badge.record", tr("屏幕录制"), (setup.screenRecording ? setup.frameNote : nil) ?? tr("DSH Computer Use · 看清屏幕才知道点哪"), setup.screenRecording ? 1 : -1, "Privacy_ScreenCapture", core: true)
-        } header: { Text(tr("电脑操作（核心必需）")) } footer: { caption(Setup.controlHint + tr("打开后这里每秒自动刷新变绿，不用重启。")) }
+        } header: { Text(tr("电脑操作（核心必需）")) } footer: { caption(Setup.controlHint + tr("打开后这里会自动变绿；一直没变，就点菜单栏图标里的“重启后台”。")) }
         Section {
             grant("mic", tr("麦克风"), tr("Deepfall · 听你说话，只打字可不开"), [AVAuthorizationStatus.authorized: 1, .notDetermined: 0][setup.microphone] ?? -1, "Privacy_Microphone")
             grant("calendar", tr("日历"), tr("Deepfall · 直接写入日程"), ek(.event), "Privacy_Calendars")

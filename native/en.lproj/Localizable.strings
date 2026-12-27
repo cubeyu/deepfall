@@ -362,7 +362,7 @@
 "电脑操作（核心必需）" = "Computer use (required)";
 "DSH Computer Use · 替你点按和输入" = "Listed as DSH Computer Use · Clicks and types for you";
 "DSH Computer Use · 看清屏幕才知道点哪" = "Listed as DSH Computer Use · Sees the screen to know where to click";
-"打开后这里每秒自动刷新变绿，不用重启。" = " It turns green here when it's on. No need to restart.";
+"打开后这里会自动变绿；一直没变，就点菜单栏图标里的“重启后台”。" = " It turns green here when it's on. If it doesn't, choose Restart background service from the menu bar icon.";
 "按需使用" = "When you need them";
 "Deepfall · 听你说话，只打字可不开" = "Deepfall · Hears you. Leave it off if you only type";
 "日历" = "Calendar";
