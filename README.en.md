@@ -62,7 +62,7 @@ Changed your mind midway? Say “Make it Monterey and keep that photo.” Deepfa
   <sub>Page on screen: <a href="https://en.wikipedia.org/wiki/Half_Dome">Half Dome</a> on Wikipedia, CC BY-SA 4.0. Photo: Thomas Wolf, www.foto-tw.de, <a href="https://creativecommons.org/licenses/by-sa/3.0">CC BY-SA 3.0</a>.</sub>
 </p>
 
-**New in 0.25.0**　You can keep using other apps while it works. Deepfall pauses when you use the same app. If a background click fails, Deepfall brings the window to the front and tries again. It only borrows your mouse and keyboard if that fails too. The panel tells you when. Move the mouse and it pauses. You can turn this off in Settings › Experience. Deepfall now uses DSH 0.4 to control your computer. The first time you open Deepfall after upgrading, it downloads about 68 MB extra on Mac or 134 MB on Windows. **Updating from a Windows version older than 0.24.0? Save your work first.** The old version closes the apps it opened when it quits. [Full changelog →](CHANGELOG.en.md)
+**New in 0.25.0**　You can keep using other apps while it works. Deepfall pauses when you use the same app. If a background click fails, Deepfall brings the window to the front and tries again. It only borrows your mouse and keyboard if that fails too. The panel tells you when. Move the mouse and it pauses. You can turn this off in Settings › Experience. Deepfall now uses DSH 0.4 to control your computer. The first time you open Deepfall after upgrading, it downloads about 68 MB extra on Mac or 131 MB on Windows. **Updating from a Windows version older than 0.24.0? Save your work first.** The old version closes the apps it opened when it quits. [Full changelog →](CHANGELOG.en.md)
 
 <p align="center">
   <img src="assets/en-bluebell-light.png" width="48%" alt="Light theme: Bluebell, a small blue-haired pet in a maid dress with a fish tail, sits on the desktop under an input bar that reads “What can I do for you?”">
@@ -145,7 +145,7 @@ For 64-bit (x64) PCs with Windows 10 or 11. It installs for the current user onl
 2. Double-click it. The installer has no commercial Windows code-signing certificate for now, so the first run may show “Windows protected your PC”: click **More info → Run anyway**.
 3. A Deepfall icon appears in the notification area and Bluebell on the desktop. Press <kbd>Alt</kbd> + <kbd>Space</kbd> or click Bluebell to talk or type. Click the tray icon or right-click Bluebell for the menu.
 
-The first time it opens, it downloads about 176 MB, usually in a few minutes: the Node.js runtime and DeepSeek's official background engine, at the versions this release was tested with. The Model page in Settings shows the progress and can cancel it. After a dropped connection, press **Retry** to carry on where it stopped. You can save your key meanwhile.
+The first time it opens, it downloads about 173 MB, usually in a few minutes: the Node.js runtime and DeepSeek's official background engine, at the versions this release was tested with. The Model page in Settings shows the progress and can cancel it. After a dropped connection, press **Retry** to carry on where it stopped. You can save your key meanwhile.
 
 Both live in `%LOCALAPPDATA%\Deepfall\Runtime`, and the portable build shares them. Upgrading Deepfall downloads nothing again while the engine stays the same; when the engine moves on, the new one is installed first and the old set is then removed by itself. Uninstalling Deepfall leaves that folder; delete it by hand (about 630 MB) if you no longer need it. The portable build never adds itself to startup.
 
