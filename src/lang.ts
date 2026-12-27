@@ -119,7 +119,7 @@ const english: Record<string, string> = {
   '「{应用}」在你的禁止名单里，我就不动它啦。': '{应用} is on your block list, so I left it alone.',
   '「{应用}」还没打开，请你先自己打开它，我再指给你看。': "{应用} isn't open yet. Open it and I'll show you where to click.",
   '系统在问能不能访问文件夹，你点一下就好': "macOS is asking about folder access. Pick one and I'll go on.",
-  '若看到系统询问是否允许访问文件夹，请选择；不允许时我会改在界面里完成。': "If macOS asks about folder access, pick one. If you say no, I'll do it in the app instead.",
+  '若看到系统询问是否允许访问文件夹，请选择；不允许我就换个办法。': "If macOS asks about folder access, pick one. If you say no, I'll find another way.",
   // Permissions.
   '电脑操作组件还没准备好，稍等一下再试。': "Computer use isn't ready yet. Give it a moment and try again.",
   '还差「{权限}」：去系统设置的隐私与安全性里给 DSH Computer Use 打开，再点一次检查。': '{权限} is still off. Turn it on for DSH Computer Use in System Settings › Privacy & Security, then try again.',

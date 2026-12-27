@@ -208,7 +208,7 @@ namespace Deepfall
             Page("about", "关于", Ui.SymbolRegular.Info24, about,
                 Card(Ui.SymbolRegular.ArrowSync24, "检查更新", null, Act("检查更新", async () => { Say($"正在检查…"); try { Say(await Updates.Check()); } catch (Exception e) { Say($"没检查成：{e.Message}"); } })),
                 Card(Ui.SymbolRegular.Folder24, "数据文件夹", "设置、禁止名单和小本子都在这里", Act("打开", () => Open(Paths.Data))),
-                Card(Ui.SymbolRegular.Delete24, "卸载", "卸载只删程序，你的设置、禁止名单、小本子和导入的皮肤留在数据文件夹里，运行环境（约 600 MB，便携版也共用）留在它旁边的 Runtime 文件夹里；要彻底清除，卸载后删掉这两个文件夹。存下的密钥也会留在 Windows 凭据管理器里，不想留就先在「模型」页删掉", Act("卸载…", () => Open("ms-settings:appsfeatures"))));
+                Card(Ui.SymbolRegular.Delete24, "卸载", "卸载只删程序，你的设置、禁止名单、小本子、导入的皮肤，还有没能存进你的文件夹的文件，都留在数据文件夹里，运行环境（约 600 MB，便携版也共用）留在它旁边的 Runtime 文件夹里；要彻底清除，卸载后删掉这两个文件夹。存下的密钥也会留在 Windows 凭据管理器里，不想留就先在「模型」页删掉", Act("卸载…", () => Open("ms-settings:appsfeatures"))));
 
             nav.SelectionChanged += (_, __) => { if (nav.SelectedItem is ListBoxItem { Tag: UIElement p }) { page.Content = p; key.Password = secret.Password = ""; Say($""); } };
             var side = new DockPanel();

@@ -315,5 +315,5 @@ WebP 解码库版本不对=the WebP library is the wrong version
 设置、禁止名单和小本子都在这里=Your settings, block list, and notebook are here
 打开=Open
 卸载=Uninstall
-卸载只删程序，你的设置、禁止名单、小本子和导入的皮肤留在数据文件夹里，运行环境（约 600 MB，便携版也共用）留在它旁边的 Runtime 文件夹里；要彻底清除，卸载后删掉这两个文件夹。存下的密钥也会留在 Windows 凭据管理器里，不想留就先在「模型」页删掉=This removes only the app. Your settings, block list, notebook, and skins stay in the data folder. The runtime (about 600 MB, shared with the portable version) stays in the Runtime folder next to it. To clear everything, delete both folders after you uninstall. Saved API keys stay in Windows Credential Manager. If you don't want them there, delete them on the Model page first.
+卸载只删程序，你的设置、禁止名单、小本子、导入的皮肤，还有没能存进你的文件夹的文件，都留在数据文件夹里，运行环境（约 600 MB，便携版也共用）留在它旁边的 Runtime 文件夹里；要彻底清除，卸载后删掉这两个文件夹。存下的密钥也会留在 Windows 凭据管理器里，不想留就先在「模型」页删掉=This removes only the app. Your settings, block list, notebook, skins, and any files that couldn't go into your own folders stay in the data folder. The runtime (about 600 MB, shared with the portable version) stays in the Runtime folder next to it. To clear everything, delete both folders after you uninstall. Saved API keys stay in Windows Credential Manager. If you don't want them there, delete them on the Model page first.
 卸载…=Uninstall…

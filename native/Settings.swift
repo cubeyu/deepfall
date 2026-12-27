@@ -332,7 +332,7 @@ struct SettingsView: View {
             Button(tr("卸载"), role: .destructive) { model.uninstall() }
             Button(tr("取消"), role: .cancel) {}
         } message: {
-            Text(tr("将停止后台、移除登录项，删除 Deepfall 的数据文件夹、可选的办公扩展和专用钥匙串条目，并把 Deepfall 移到废纸篓；你的快捷动作、小本子和导入的皮肤也会一起删掉。日常 DSH 的登录和数据不受影响。此操作不能撤销。"))
+            Text(tr("将停止后台、移除登录项，删除 Deepfall 的数据文件夹、可选的办公扩展和专用钥匙串条目，并把 Deepfall 移到废纸篓；你的快捷动作、小本子、导入的皮肤，还有没能存进你的文件夹、留在 Deepfall 里的文件，也会一起删掉。日常 DSH 的登录和数据不受影响。此操作不能撤销。"))
         }
     }
 

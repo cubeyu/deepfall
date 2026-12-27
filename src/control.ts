@@ -25,7 +25,7 @@ import { complaint, faultOf, trial, vendorOf, vendors } from './model.ts'
 import { refusal, type Blocklist, type Known } from './blocklist.ts'
 import { expLog, expOn } from './exp-log.ts'
 import { absentTail, closedTail, pick, snapshot, teachGate, unmark, type Mark, type Teach } from './teach.ts'
-import { win, winHelpers, winKilling, winLaunching, winOpen, winPick, winScripting } from './win.ts'
+import { win, winCwd, winHelpers, winKilling, winLaunching, winOpen, winPick, winScripting } from './win.ts'
 
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap { 'deepfall-notice': { kind: 'deepfall-notice', form: 'notice', summary: string } }
@@ -165,10 +165,13 @@ const menuRefusal = '不要直接点开菜单栏的顶层菜单，展开的菜�
 // Reading these folders makes macOS ask whether node may access them. Never
 // probe them; time a real call, tell the user, and remember only the system's own refusal.
 const home = homedir()
+// The session's working directory, in Deepfall's own data folder: a restart keeps it, and no privacy prompt guards it. Rules
+// files DSH finds above it are dropped with the skill catalog below. DSH's sandbox writes only here and /tmp.
+export const cwd = win ? winCwd() : `${home}/Library/Application Support/Deepfall/cwd`
 const guarded = ['Desktop', 'Documents', 'Downloads', 'Library/Mobile Documents']
 const foldersOf = (args: unknown) => { const text = JSON.stringify(args ?? null); return guarded.filter(d => [home, '~', '$HOME'].some(h => text.includes(`${h}/${d}`))) }
-const asking = '若看到系统询问是否允许访问文件夹，请选择；不允许时我会改在界面里完成。'
-const folderDenied = '用户未允许访问该目录，不要重试或换命令绕过，请改在应用界面里完成。'
+const asking = '若看到系统询问是否允许访问文件夹，请选择；不允许我就换个办法。'
+const folderDenied = '用户未允许访问该目录，不要重试或换命令绕过；新做的文件留在工作目录，别的请改在应用界面里完成。'
 const unfocused = '键盘焦点在另一个窗口，请重新核对目标。'
 // An open menu or drop-down list may get these; a shortcut would go to the window behind it.
 const plainKey = (op: { method: string, params: object }) => op.method === 'typeText' || op.method === 'pressKey' && !(op.params as { modifiers?: unknown[] }).modifiers?.length
@@ -176,7 +179,7 @@ const dropHint = '起点或终点不在来源窗口里。要拖进别的窗口�
 // dfPasteFile's nested paste: deepfall-clip:<file|image>:<absolute path>.
 const clipPrefix = /^deepfall-clip:(file|image):(\/.*)$/s
 const clipRefusal = (path: string) => {
-  if (path.split('/').some(part => part.startsWith('.')) || path.startsWith(`${home}/Library/`) || !/^\/(?:Users|tmp|private\/tmp|Volumes)\//.test(path))
+  if (path.split('/').some(part => part.startsWith('.')) || path.startsWith(`${home}/Library/`) && !path.startsWith(`${cwd}/`) || !/^\/(?:Users|tmp|private\/tmp|Volumes)\//.test(path))
     return '这个位置的文件不能放进剪贴板。'
   if (guarded.some(d => path.startsWith(`${home}/${d}/`))) return
   try { const st = statSync(path); if (!st.isFile() || st.size > 32 << 20) return '只能投送 32 MB 以内的普通文件。' }
@@ -902,7 +905,7 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
     if (!s || exec.agent !== s.agent || exec.parent) return next()
     const touched = /^(?:read|read_image|bash|cua_run_code|document_\w+)$/.test(exec.name) ? foldersOf(args) : []
     const reading = /^read(?:_image)?$/.test(exec.name)
-    const fused = reading ? touched.every(d => folders.has(d)) : exec.name === shell && args?.timeoutMs === undefined && args?.run_in_background !== true
+    const fused = touched.every(d => folders.has(d)) && (reading || exec.name === shell && args?.timeoutMs === undefined && args?.run_in_background !== true)
     const watch = touched.length > 0
     if (!fused && !watch) return next()
     // Same contract as dsh-tool-call-timeout-policy: swap the signal for the

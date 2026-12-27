@@ -9,15 +9,12 @@ import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { buildSessionHeader, checkSessionLog, type SessionId } from '@deepseek-ai/dsh-session'
 import { ArraySessionData } from '@deepseek-ai/dsh-session-data'
-import { open } from './control.ts'
+import { cwd, open } from './control.ts'
 import { program } from './desktop.ts'
 import { teachIdentity } from './teach.ts'
 import { tr } from './lang.ts'
-import { win, winCwd, winIdentity } from './win.ts'
+import { win, winIdentity } from './win.ts'
 
-// An empty directory outside the home tree: no project files to scan and no
-// AGENTS.md or CLAUDE.md up the chain. DSH's sandbox writes only here and /tmp.
-const cwd = win ? winCwd() : '/tmp/deepfall-cwd'
 // dsh-system-prompt PERSONA_PREFIX_SECTION; importing the value would bundle the package.
 const persona = 'deployment:persona-prefix'
 const identity = win ? winIdentity : '你是 Deepfall，在用户的 Mac 上替用户操作桌面应用的助手。按用户在悬浮窗里的原话，直接在眼前的应用里完成任务，并用一两句纯文本回复已核实的结果。'
