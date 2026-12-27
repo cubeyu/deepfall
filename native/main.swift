@@ -914,7 +914,7 @@ final class Deepfall: NSObject, NSApplicationDelegate {
 
     private var borrowing = false, sendingKey = false, globalPause = false
     private var mouseMonitors: [Any] = []
-    private var keys: UInt32 = 0
+    private var borrowKeys: UInt32 = 0
     private var keyCount: UInt32 { CGEventSource.counterForEventType(.hidSystemState, eventType: .keyDown) }
     private func takeOver() {
         guard borrowing, !waitingForHost, phase == "active" else { return }
@@ -923,8 +923,8 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         emit("activity")
     }
     private func borrow(_ on: Bool, typing: Bool = false) {
-        if borrowing && !sendingKey && keys != keyCount { takeOver() }
-        keys = keyCount
+        if borrowing && !sendingKey && borrowKeys != keyCount { takeOver() }
+        borrowKeys = keyCount
         sendingKey = typing
         guard on != borrowing else { return }
         borrowing = on
@@ -948,7 +948,7 @@ final class Deepfall: NSObject, NSApplicationDelegate {
     }
 
     private func checkInput() {
-        if borrowing { if !sendingKey && keys != keyCount { takeOver() }; return }
+        if borrowing { if !sendingKey && borrowKeys != keyCount { takeOver() }; return }
         let now = ProcessInfo.processInfo.systemUptime
         sampleTime = now
         // Input while the panel is busy or being typed into never counts later either.

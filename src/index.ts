@@ -147,7 +147,8 @@ export function apply(ctx: Context) {
   let vendor: Vendor | undefined
   const blocklist = installBlocklist(ctx, () => panel.apps(), apps => panel.send({ type:'blocklist', apps }))
   const held = new Set<string>()
-  const presses = new AsyncLocalStorage<{ key?: string, mouseButton?: string, direction?: string }>()
+  // A down can outlive its native request. Keep watching until a successful up or DSH cleanup.
+  const presses = new AsyncLocalStorage<{ button: string, submitted?: boolean }>()
   let borrowing = 0, typing = 0
   const displayBorrow = () => panel.send({ type:'borrow', on:!!(borrowing || held.size), typing:typing > 0 })
   const controller = installControl(ctx, () => panel.names(), () => panel.apps(), () => panel.context(), (path, signal, ms) => panel.scan(path, signal, ms), blocklist, (agent, view, reply, kind, mark) => {
@@ -175,23 +176,36 @@ export function apply(ctx: Context) {
   ctx.on('cua/operation-submit', ({ method, sessionId, useSystemInput, finished }) => {
     if (win && method === 'launchApp') selecting.getStore()?.launch?.abort()
     const press = presses.getStore()
-    const button = press && method + ':' + (press.mouseButton ?? press.key?.toLowerCase())
-    if (sessionId !== session?.agent.id || !(useSystemInput || (button && held.has(button)))) return
+    if (sessionId !== session?.agent.id || !(useSystemInput || (press && held.has(press.button)))) return
     const key = method === 'pressKey' || method === 'sendKeyEvent'
-    if (button && press?.direction === 'down') held.add(button)
+    if (press) press.submitted = true
     borrowing++
     if (key) typing++
     displayBorrow()
-    void finished.then(() => {
-      if (button && press?.direction === 'up') held.delete(button)
+    if (!press) void finished.then(() => {
       borrowing--
       if (key) typing--
       displayBorrow()
     })
   })
+  ctx.on('tools/result', (exec, result) => {
+    if (exec.agent === session?.agent && exec.name === 'cua_run_code' && result.isError && held.size) { held.clear(); displayBorrow() }
+  })
   ctx.on('tools/execute', async (exec, next) => {
     const op = exec.arguments as { method?: string, params?: { selector?: unknown, key?: string, mouseButton?: string, direction?: string } } | null
-    if (exec.name === 'cua' && op?.params?.direction) return presses.run(op.params, next)
+    if (exec.name === 'cua' && op?.params?.direction) {
+      const press = { button: op.method + ':' + (op.params.mouseButton ?? op.params.key?.toLowerCase()), submitted:false }
+      try {
+        const result = await presses.run(press, next)
+        if (press.submitted && !result.isError && !exec.signal.aborted) {
+          if (op.params.direction === 'down') held.add(press.button)
+          else held.delete(press.button)
+        }
+        return result
+      } finally {
+        if (press.submitted) { borrowing--; if (op.method === 'sendKeyEvent') typing--; displayBorrow() }
+      }
+    }
     if (!exec.agent || !exec.parent || exec.name !== 'cua' || op?.method !== 'getApp' || !enabled(exec.agent)) return next()
     const { agent, signal } = exec
     let selector = String(op.params?.selector ?? '')
