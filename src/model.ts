@@ -15,7 +15,6 @@ import { win } from './win.ts'
 
 export const thinkingLevels = ['auto', 'off', 'low', 'medium', 'high'] as const
 export type Thinking = typeof thinkingLevels[number]
-export const isThinking = (v: unknown): v is Thinking => thinkingLevels.includes(v as Thinking)
 
 // One way to reach a vendor. DeepSeek's two are DSH's own rows (plugin); the others are registered on DSH's pi-ai
 // adapter when first used (profile). url is the vendor's official address, the only one a request may go to.
@@ -43,7 +42,7 @@ export type Vendor = {
 const own: readonly Vendor[] = [
   { id: 'deepseek', name: 'DeepSeek Flash', short: 'Flash', brand: 'DeepSeek', company: 'DeepSeek', model: 'deepseek-flash', search: true,
     voice: { by: 'deepseek' }, pay: 'DeepSeek 平台（platform.deepseek.com）',
-    levels: { off: 'off', low: 'low', medium: 'high', high: 'max' }, images: { hold: 64, keep: 4 },
+    levels: { auto: 'low', off: 'off', low: 'low', medium: 'high', high: 'max' }, images: { hold: 64, keep: 4 },
     routes: [{ provider: 'deepseek-official', url: 'https://api.deepseek.com/anthropic', key: 'DEEPSEEK_API_KEY', plugin: '@deepseek-ai/dsh-llm-deepseek-api-key' },
       { provider: 'deepseek-account', url: 'https://api.deepseek.com/anthropic', plugin: '@deepseek-ai/dsh-llm-deepseek-account' }] },
   // 1,500 images and 512 MB a request. Each one is uploaded again every step, so far fewer are held: 10 MB on a 4K screen.
@@ -115,10 +114,10 @@ const patience = { streamIdleTimeoutMs: 60_000, retryPolicy: { mode: 'normal' as
 export const vendorOf = (m?: { provider: string, model: string }) =>
   m && vendors.find(v => v.model === m.model && v.routes.some(r => r.provider === m.provider && (registered.get(r.provider)?.url ?? r.url) === r.url))
 // The level a model really runs at: the picked one, or the nearest it has, the lower of two.
-export function level(vendor: Vendor, picked: Thinking) {
+export function level(vendor: Vendor | undefined, picked: Thinking) {
   if (picked === 'auto') picked = 'low'
   const far = (l: Thinking) => Math.abs(thinkingLevels.indexOf(l) - thinkingLevels.indexOf(picked))
-  const has = thinkingLevels.filter(l => vendor.levels[l])
+  const has = thinkingLevels.filter(l => vendor?.levels[l])
   return has.length ? has.reduce((a, b) => far(b) < far(a) ? b : a) : picked
 }
 
@@ -268,7 +267,6 @@ export const unconnected = '还没连上模型：在 Deepfall 设置里选一家
 // domain of this profile. Mac starts at low, then adapts on DeepSeek only.
 // Windows stays off. DSH stores only explicit choices; leave them alone.
 type Settings = { thinking?: Thinking, vendor?: string }
-const standard: Thinking = win ? 'off' : 'auto'
 export function installSettings(ctx: Context) {
   let value: Settings = {}
   let domain: { global: { get(): Settings, set(v: Settings): Promise<void> }, close(): Promise<void> } | undefined
@@ -284,7 +282,7 @@ export function installSettings(ctx: Context) {
   const loaded = open().catch(e => { value = { vendor: '' }; ctx.logger.warn('Deepfall 设置读取失败：%s', e) })
   ctx.effect(() => () => { void loaded.then(() => domain?.close()) }, 'deepfall: close settings')
   return {
-    get: async () => { await loaded; return { thinking: standard, ...value } },
+    get: async () => { await loaded; return { thinking: win ? 'off' : 'auto', ...value } as const },
     set: async (next: Settings) => {
       await loaded
       // One more try, so what is picked now is there at the next start too.

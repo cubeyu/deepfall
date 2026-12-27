@@ -429,6 +429,8 @@
 "低" = "Low";
 "中" = "Medium";
 "高" = "High";
+"自动" = "Auto";
+"默认自动。每件事先想一步，接着直接做，做久了再想。" = "Auto is the default. Deepfall thinks through the first step, then acts directly and thinks again on longer tasks. ";
 "默认是低，复杂任务更容易做完；" = "Low by default, which gets through harder tasks. ";
 "只做简单小事、想更快，可以选关闭。" = "For small stuff, Off is faster. ";
 "这家的模型关不掉思考。" = "This model can't turn thinking off. ";

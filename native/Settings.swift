@@ -643,7 +643,10 @@ struct SettingsView: View {
                 set: { model.app.emit("thinking", text: $0) })) {
                 ForEach(levels, id: \.0) { Text($0.1).tag($0.0) }
             }.pickerStyle(.segmented).disabled(model.host.isEmpty || unleveled)
-        } footer: { caption(unleveled ? tr("自己填的这个型号没有等级可选，怎么思考由它自己定。") : tr("默认是低，复杂任务更容易做完；") + (levels.contains { $0.0 == "off" } ? tr("只做简单小事、想更快，可以选关闭。") : tr("这家的模型关不掉思考。")) + tr("切换会开启新对话。")) }
+        } footer: {
+            let note = levels.first?.0 == "auto" ? tr("默认自动。每件事先想一步，接着直接做，做久了再想。") : tr("默认是低，复杂任务更容易做完；") + (levels.contains { $0.0 == "off" } ? tr("只做简单小事、想更快，可以选关闭。") : tr("这家的模型关不掉思考。"))
+            caption(unleveled ? tr("自己填的这个型号没有等级可选，怎么思考由它自己定。") : note + tr("切换会开启新对话。"))
+        }
         Section {
             HStack {
                 VStack(alignment: .leading, spacing: 2) { Text(tr("办公文档直编（Word / Excel / PPT）")); caption(model.officeLine) }
@@ -659,7 +662,7 @@ struct SettingsView: View {
     // Only the levels the model in use has; an older host names none and has all four.
     var levels: [(String, String)] {
         let has = model.host["levels"] as? [String] ?? []
-        return [("off", tr("关闭")), ("low", tr("低")), ("medium", tr("中")), ("high", tr("高"))].filter { has.isEmpty || has.contains($0.0) }
+        return [("auto", tr("自动")), ("off", tr("关闭")), ("low", tr("低")), ("medium", tr("中")), ("high", tr("高"))].filter { has.isEmpty ? $0.0 != "auto" : has.contains($0.0) }
     }
 
     // The plugin's own panel, or an app outside an Applications folder: a look at the release page only.

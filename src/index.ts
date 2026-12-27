@@ -17,7 +17,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { askTrial, checkRoutes, complaint, connected, custom, guardAddress, installSettings, isThinking, level, prepare, thinkingLevels, trial, unconnected, unread, using, vendorOf, vendors, type Fault, type Left, type Thinking, type Vendor } from './model.ts'
+import { askTrial, checkRoutes, complaint, connected, custom, guardAddress, installSettings, level, prepare, thinkingLevels, trial, unconnected, unread, using, vendorOf, vendors, type Fault, type Left, type Thinking, type Vendor } from './model.ts'
 import { installPanel, ownBuild } from './panel.ts'
 import { openPanelSession } from './session.ts'
 import { installControl, Unsent } from './control.ts'
@@ -546,7 +546,7 @@ export function apply(ctx: Context) {
     // Another vendor, the same way; one without a key yet is kept and takes over once it has one.
     if (action === 'thinking' || action === 'model') {
       // The user's own address is kept as the pick also before it is there: one that then cannot be read leaves nobody in use, not the one before.
-      if (action === 'thinking' ? !isThinking(text) : text !== 'custom' && !vendors.some(v => v.id === text)) return
+      if (action === 'thinking' ? !thinkingLevels.includes(text as Thinking) : text !== 'custom' && !vendors.some(v => v.id === text)) return
       // What is being heard was said to the vendor before.
       if (action === 'model') listening?.abort()
       const taken = action === 'thinking' ? change({ thinking: text as Thinking }, '手上这件还没停稳，思考等级没换。看下窗口，再点一次停止，停稳了再换。')
@@ -722,7 +722,7 @@ export function apply(ctx: Context) {
     const ready = await Promise.all(vendors.map(v => connected(ctx, v).catch(() => undefined)))
     // The version this host really loaded, so the panel can tell a stale plugin from its own build, and the
     // package's own skins folder: the built-in pet ships once, here, never inside the app.
-    panel.send({ type:'state', provider:ready[0]?.provider, keychain:!!process.env.DEEPSEEK_API_KEY, cua:!!ctx.get('cuaAccess'), thinking:now ? level(now, thinking) : thinking, pluginVersion, pluginBuild:ownBuild, skinsDir,
+    panel.send({ type:'state', provider:ready[0]?.provider, keychain:!!process.env.DEEPSEEK_API_KEY, cua:!!ctx.get('cuaAccess'), thinking:!win && now?.levels[thinking] ? thinking : level(now, thinking), pluginVersion, pluginBuild:ownBuild, skinsDir,
       vendor:now?.id ?? (picked === '' || picked === 'custom' ? '' : null), models:vendors.map((v, i) => ({ id:v.id, name:v.name, ready:!!ready[i] })), levels:thinkingLevels.filter(l => now?.levels[l]), voice:(await listener())?.id ?? null, ...trial && { trial:row ? trialState(row) : null }, ...refused && { refused },
       custom:custom ? { url:custom.routes[0]!.url, model:custom.model } : null })
   }
