@@ -4,4 +4,4 @@ NSRemindersFullAccessUsageDescription = "你让 Deepfall 添加提醒事项时�
 NSCalendarsFullAccessUsageDescription = "你让 Deepfall 添加日程时，直接写入“日历”，不必打开应用逐项点选。";
 NSDesktopFolderUsageDescription = "仅在你明确要求读取、修改或整理“桌面”上的文件时访问。";
 NSDownloadsFolderUsageDescription = "仅在你明确要求读取、修改或整理“下载”里的文件时访问。";
-NSDocumentsFolderUsageDescription = "仅在你明确要求读取、修改或整理“文稿”里的文件时访问。";
+NSDocumentsFolderUsageDescription = "做好的新文件，你没说存哪就存到“文稿”里；这里已有的文件，只在你明确要求时才读取、修改或整理。";

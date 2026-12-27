@@ -27,6 +27,6 @@
 <key>NSCalendarsFullAccessUsageDescription</key><string>When you ask Deepfall to add an event, it goes straight into Calendar without clicking through the app.</string>
 <key>NSDesktopFolderUsageDescription</key><string>Used only when you ask Deepfall to read, change or tidy up files on your Desktop.</string>
 <key>NSDownloadsFolderUsageDescription</key><string>Used only when you ask Deepfall to read, change or tidy up files in Downloads.</string>
-<key>NSDocumentsFolderUsageDescription</key><string>Used only when you ask Deepfall to read, change or tidy up files in Documents.</string>
+<key>NSDocumentsFolderUsageDescription</key><string>New files Deepfall makes for you are saved here when you don't say where. It reads, changes or tidies up files here only when you ask.</string>
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
