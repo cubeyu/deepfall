@@ -587,7 +587,7 @@ namespace Deepfall
         }
 
         public void Say(FormattableString text) { note.Message = Lang.T(text); note.IsOpen = note.Message.Length > 0; }
-        static void Open(string target) { try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); } catch { } }
+        internal static void Open(string target) { try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); } catch { } }
 
         // ---- the pieces: pages in the side list, cards, rows and buttons ----
         void Page(string tag, string header, Ui.SymbolRegular symbol, params UIElement[] items)

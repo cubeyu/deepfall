@@ -348,6 +348,7 @@ namespace Deepfall
             if (type == "reply" && m["cheer"]?.Value<bool>() == true) pet?.Flash("done");
             switch (type)
             {
+                case "launch": Settings.Open(text); return; // The panel is outside the host job that ends on exit.
                 case "status":
                     hostUp = true;
                     if (Prep != null) { Prep = null; settings?.Prep(); }
