@@ -168,8 +168,7 @@ var dfDiscover = async (head, aliases, front, order, words, teach, last) => {
   if (!brief && !shot) return { app, win }
   inspect("现场已就绪：dfApp、dfWin 是可直接调用的应用和窗口对象（不是字符串）" + (brief ? "，编号来自刚读的控件树" : "") + (shot ? "，坐标来自刚截的图" : "") +
     "，现在就能用，都在后台送达：按钮 await dfWin.invoke(\"编号\")，标有 valueWritable=true 的字段 await dfWin.setValue(\"编号\", \"文字\")，无法表达时才 await dfWin.click(\"编号\")" + (shot ? " 或 await dfWin.click([x, y])" : "；这次没截到图，按需重读") +
-    "。可用助手：dfFind(dfWin, [关键词]) 定位控件；dfMenu(dfApp, \"文件 > 另存为\") 后台触发菜单命令；dfDialog(dfApp, \"/绝对路径/文件名\") 一步填好系统存储或打开面板；" +
-    "dfPasteFile(dfApp, \"/绝对路径\") 把工作目录里的图片或文件贴到已点好的插入位置。现场未变就直接用，不检查变量。")
+    "。现场未变就直接用，不检查变量。")
   return { app, win }
 }
 // Menu-bar direct invoke with fail-closed matching, after Cua Driver invoke_menu and Peekaboo MenuService (MIT).
