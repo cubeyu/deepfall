@@ -56,7 +56,7 @@ Say any of these, or paste one into the panel:
 Changed your mind midway? Say “Make it Monterey and keep that photo.” Deepfall stops cleanly, rereads the window and continues with the change.
 
 <p align="center">
-  <img src="assets/09-hero-workspace.png" width="100%" alt="Deepfall at work: the panel at the top of the screen shows 执行中 (working) with a red stop button while a browser below searches the web by itself">
+  <img src="assets/en-working.png" width="100%" alt="Deepfall at work: the bar at the top of the screen shows the current step and a red Stop button while Safari looks something up on Wikipedia by itself">
 </p>
 
 **Latest: 0.23.0.** You can pick the model now: DeepSeek, GPT, Gemini or Kimi, with your own key. Pick DeepSeek to spend less or GPT to go faster; we have not yet run a whole task on Kimi with a real key. Deepfall speaks English too, and a new install follows your system language. With an invite code, you can try GPT 6.2 Sol without a key, except where OpenAI isn't available. Deepfall also says which company refused and what to do when a key is wrong, an allowance is used up or the network is down. Windows can set the thinking level too, and on the Mac an empty input box no longer holds back an update. [Full changelog →](CHANGELOG.en.md)
