@@ -268,7 +268,7 @@ Settings › General & wake offers five presets: <kbd>⌥</kbd> Space (default),
 
 ### App block list
 
-Add apps you want left alone, such as banking or chat, under Settings › App block list. It applies at once, including to apps the current task already uses, and going around it through the command line is refused too. The list starts empty, is stored on your computer and survives restarts. Deepfall never operates its own panel.
+Add apps you want left alone, such as banking or chat, under Settings › App block list. It applies at once, including to apps the current task already uses. The list starts empty, is stored on your computer and survives restarts. Deepfall never operates its own panel.
 
 ### About voice
 
