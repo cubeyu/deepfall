@@ -152,12 +152,12 @@ namespace Deepfall
             sourceTrack = Track(sources);
             (sourceTrack.HorizontalAlignment, sourceTrack.Margin) = (HorizontalAlignment.Left, new Thickness(0, 12, 0, 0));
             byHand = Act("都不是？自己填接口地址", () => Pick(Maker.Custom));
-            (byHand.Appearance, byHand.FontSize, byHand.Padding, byHand.Margin) = (Ui.ControlAppearance.Transparent, 12, new Thickness(8, 4, 8, 4), new Thickness(-8, 8, 0, -8));
+            (byHand.Appearance, byHand.FontSize, byHand.Padding, byHand.Margin, byHand.BorderThickness) = (Ui.ControlAppearance.Transparent, 12, new Thickness(8, 4, 8, 4), new Thickness(-8, 8, 0, -8), new Thickness(0));
             keyCard = new Ui.Card { Margin = new Thickness(0, 0, 0, 4), Content = Stack(
                 Header("API Key", null), makerAbout, Small("只存进 Windows 凭据管理器，不写文件"), sourceTrack, key,
                 Row(Act("验证并保存", async () => await SaveKey(), true), Act("删除密钥", DropKey), links), byHand) };
             (invite, first, _) = Invite(Header("有邀请码吗？", "有就填在这儿，直接用 GPT 6.2 Sol，不用自己申请 Key。"),
-                Act("没有，用自己的 Key", () => { Check(null); Say($""); first!.Text = ""; invite!.Visibility = Visibility.Collapsed; welcome.Visibility = Visibility.Visible; }));
+                Act("没有，用自己的 Key", () => { Check(null); Say($""); first!.Text = ""; invite!.Visibility = Visibility.Collapsed; welcome.Visibility = Visibility.Visible; Model(); }));
             leave = Act("退出试用", Leave);
             remove = Act("删除这个接口", Remove);
             var tryRow = Row(Act("试连并保存", Try, true), remove);
@@ -256,6 +256,7 @@ namespace Deepfall
             Refresh();
             if (panel.Queued) Say(PanelWindow.Later);
             Show();
+            if (picked != null) { UpdateLayout(); customCard.BringIntoView(); }
             if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
             Activate();
         }
