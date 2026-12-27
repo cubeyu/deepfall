@@ -17,6 +17,7 @@
             agentPreset: ptc
             blockSystemInput: true
             progressiveDisclosure: false
+            offerSkill: false
             # Owner #574: wait 0.3 s of keyboard quiet before bringing an app forward (DSH's default 1 s).
             inputGap:
               activate:
@@ -30,6 +31,7 @@
             agentPreset: ptc
             blockSystemInput: true
             progressiveDisclosure: false
+            offerSkill: false
             # Owner #574: wait 0.3 s of keyboard quiet before bringing an app forward (DSH's default 1 s).
             inputGap:
               activate:
