@@ -180,6 +180,7 @@ export function apply(ctx: Context) {
     const selection = selecting.getStore()
     if (selection?.agent === agent && isCuaFirstUseQuestion(q)) return { answers: [{ id:q.id, selected:[CUA_FIRST_USE_ACK] }] }
     if (q.intent?.kind !== 'approval') return next()
+    if (q.id === 'cua-system-input') return { answers: [{ id:q.id, selected:[q.intent.reject] }] }
     if (q.id === 'cua-app-access') {
       if (selection?.agent !== agent || !q.intent.subject?.name) return next()
       const known = blocklist.selector(selection.selector)
