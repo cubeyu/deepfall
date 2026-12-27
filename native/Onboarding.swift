@@ -26,12 +26,12 @@ enum OnboardingFlow {
         return bridged ? saved : min(saved, .account)
     }
     static func save(_ card: Card) { UserDefaults.standard.set(card.rawValue, forKey: "onboarding.card") }
-    // Two gates nothing skips: a model of any company connected with the host installed, then
-    // accessibility and screen recording. The microphone stays optional.
+    // Two gates nothing skips: a model connected with the host installed, then accessibility and
+    // screen recording. The microphone stays optional.
     static func gate(_ card: Card, _ s: Setup) -> String? {
         switch card {
         case .account:
-            if s.chosen == nil { return tr("先连上一家模型") }
+            if s.chosen == nil, !s.awaiting { return tr("先连上一家模型") }
             if case .failed = s.install { return tr("后台没装好，点“重试”") }
             return s.install == .done ? nil : tr("后台还在安装，请稍候")
         case .permissions: return s.accessibility && s.screenRecording ? nil : tr("先开启辅助功能和屏幕录制")
@@ -101,15 +101,16 @@ final class Onboarding: NSObject, ObservableObject, NSWindowDelegate {
     func next() {
         guard OnboardingFlow.gate(card, setup) == nil, busy.isEmpty else { return }
         // Kept for the host about to start; a running one hears it now.
-        if card == .account, let v = setup.chosen { setup.pick(v.id) }
+        let awaiting = setup.awaiting
+        if card == .account, !awaiting, let v = setup.chosen { setup.pick(v.id) }
         switch card {
         case .welcome: setup.startInstall(); card = Card.shown[1]
         case .invite: setup.startInstall(); card = .account; settled()
         case .account where !setup.registered:
             // Writing the login item starts (or restarts) the host, which opens
-            // its own panel; that instance resumes on the permission card.
+            // its own panel; that instance resumes on the permission card, or on this one to fill the address in.
             busy = tr("正在启动后台…")
-            OnboardingFlow.save(.permissions)
+            OnboardingFlow.save(awaiting ? .account : .permissions)
             setup.activate { [weak self] ok in
                 guard let self else { return }
                 if !ok { self.busy = ""; OnboardingFlow.save(.account); self.setup.install = .failed(tr("后台没有启动成功，请重试。")); return }
@@ -121,8 +122,8 @@ final class Onboarding: NSObject, ObservableObject, NSWindowDelegate {
         }
     }
     func back() { if card > .welcome, busy.isEmpty { card = Card.shown[card.place - 1] } }
-    // With a pass the account card asks for nothing and goes on by itself once the background is in.
-    func settled() { if card == .account, setup.trialing, setup.install == .done { next() } }
+    // With a pass, or an address yet to be tried, the account card asks for nothing and goes on by itself once the background is in.
+    func settled() { if card == .account, setup.trialing || setup.awaiting, setup.install == .done { next() } }
     // The first-run instance leaves once the host's panel is up, so the window hands over without a gap.
     private func handoff(_ tries: Int) {
         let me = ProcessInfo.processInfo.processIdentifier
@@ -426,7 +427,7 @@ struct OnboardingView: View {
 
     // Going on from a company without a key says whose model gets the screenshots.
     var instead: String {
-        guard flow.card == .account, let v = setup.chosen else { return "" }
+        guard flow.card == .account, !setup.awaiting, let v = setup.chosen else { return "" }
         if v.id == setup.maker {
             guard !setup.saved.contains(setup.shown.id), let other = setup.otherSide(setup.shown) else { return "" }
             return tr("{来源一}的 Key 还没填，先用{来源二}那把", ["来源一": setup.shown.side, "来源二": other.side])
@@ -480,10 +481,10 @@ struct OnboardingView: View {
     }
 
     var account: some View {
-        // An address of the user's own is a matter for Settings: in use, it stays so and is not on show here.
-        let v = setup.shown.id == "custom" ? Setup.own[0] : setup.shown, key = setup.key(v), own = v.id == "deepseek"
+        let v = setup.shown, key = setup.key(v), own = v.id == "deepseek", address = v.id == "custom"
         return VStack(alignment: .leading, spacing: 14) {
-            title(tr("连上模型"), setup.trialing ? setup.welcomed : tr("Key 先免费验证一次，通过后才存进本机钥匙串。以后在设置里随时能换。")).frame(maxWidth: .infinity)
+            title(tr("连上模型"), setup.trialing ? setup.welcomed : address ? tr("型号要能看图、会调工具。试连会真发几个很小的请求，通了才存进钥匙串。")
+                : tr("Key 先免费验证一次，通过后才存进本机钥匙串。以后在设置里随时能换。")).frame(maxWidth: .infinity)
             if !setup.older, !setup.trialing {
                 VStack(alignment: .leading, spacing: 8) {
                     Picker(tr("用哪家的模型"), selection: Binding(get: { setup.maker }, set: { setup.pick($0) })) {
@@ -507,7 +508,16 @@ struct OnboardingView: View {
                         .disabled(setup.account == "daily")
                 }
             }
-            if !setup.trialing {
+            if address {
+                choice(selected: setup.saved.contains(v.id)) {
+                    if setup.awaiting { Text(tr("要等后台装好才能试连，装好会自动带你来填，不用守着。先把接口地址、型号名和 Key 找出来就行。")).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading) } else {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Form { AddressFields(setup: setup, given: setup.saved.contains(v.id)) {} }.formStyle(.columns)
+                            KeyLine(key: key, company: "", saved: tr("可以使用"), asking: tr("正在试连，最多等两分钟…"))
+                        }
+                    }
+                }
+            } else if !setup.trialing {
                 choice(selected: setup.saved.contains(v.id) && (!own || setup.account == "key")) {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
@@ -522,6 +532,10 @@ struct OnboardingView: View {
                         }
                         KeyLine(key: key, company: v.company, saved: tr("可以使用"))
                     }
+                }
+                // For whoever has none of these; everybody else can pass it by.
+                if !setup.older, setup.host.isEmpty || setup.customizable {
+                    Button(tr("都不是？自己填接口地址")) { setup.pick("custom"); flow.settled() }.buttonStyle(.link).font(.caption)
                 }
             }
             Spacer(minLength: 0)

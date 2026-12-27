@@ -748,7 +748,7 @@ struct AddressFields: View {
     private func typed(_ field: Binding<String>, _ then: @escaping (String) -> Void = { _ in }) -> Binding<String> {
         Binding(get: { field.wrappedValue }, set: { if $0 != field.wrappedValue { field.wrappedValue = $0; setup.untry(); then($0.trimmingCharacters(in: .whitespacesAndNewlines)) } })
     }
-    private func test() { if ready { sent = url.trimmingCharacters(in: .whitespacesAndNewlines); setup.test(url, model, key, then: done) } }
+    private func test() { if ready { sent = url.trimmingCharacters(in: .whitespacesAndNewlines); setup.test(url, model, key) { key = ""; done() } } }
 }
 struct KimiSide: View {
     @ObservedObject var setup: Setup

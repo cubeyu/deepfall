@@ -174,6 +174,9 @@
 "{来源一}的 Key 还没填，先用{来源二}那把" = "No {来源一} key yet, so using your {来源二} one";
 "{模型一} 还没连上，先用 {模型二}" = "{模型一} isn't connected yet, so using {模型二}";
 "先连上一家模型" = "Connect a model first";
+"都不是？自己填接口地址" = "None of these? Enter your own address";
+"型号要能看图、会调工具。试连会真发几个很小的请求，通了才存进钥匙串。" = "The model must read images and call tools. Testing sends a few very small real requests. If it works, it's saved in your keychain.";
+"要等后台装好才能试连，装好会自动带你来填，不用守着。先把接口地址、型号名和 Key 找出来就行。" = "Testing needs the background service, which is still installing. Once it's ready, you'll be brought here to fill this in, so there's no need to wait around. Have the address, the model name and the key at hand.";
 "后台没装好，点“重试”" = "Something didn't install. Click Retry";
 "后台还在安装，请稍候" = "Still installing. Hang on…";
 "后台运行环境已就绪" = "The background service is ready";

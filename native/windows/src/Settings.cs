@@ -45,10 +45,10 @@ namespace Deepfall
         readonly Ui.TextBox code, first;
         readonly Ui.Button trade, leave;
         // The user's own address: what is typed, and what of the stored one was last put in the boxes. A host from before it has no
-        // word of it, and it is not offered; nor beside the first start's cards.
+        // word of it, and it is not offered; beside the first start's cards only by a line below the key.
         readonly Ui.TextBox url = new Ui.TextBox { PlaceholderText = "https://api.example.com/v1" }, model = new Ui.TextBox { PlaceholderText = Lang.Of("照服务商写的填") };
         readonly Ui.PasswordBox secret = new Ui.PasswordBox();
-        readonly Ui.Button remove;
+        readonly Ui.Button remove, byHand;
         (string? url, string? model) filled;
         string? sent;
         bool customizable = Maker.Custom.Stored;
@@ -151,9 +151,11 @@ namespace Deepfall
             ((StackPanel)thinkingCard.Header!).Children.Add(thinkingNote);
             sourceTrack = Track(sources);
             (sourceTrack.HorizontalAlignment, sourceTrack.Margin) = (HorizontalAlignment.Left, new Thickness(0, 12, 0, 0));
+            byHand = Act("都不是？自己填接口地址", () => Pick(Maker.Custom));
+            (byHand.Appearance, byHand.FontSize, byHand.Padding, byHand.Margin) = (Ui.ControlAppearance.Transparent, 12, new Thickness(8, 4, 8, 4), new Thickness(-8, 8, 0, -8));
             keyCard = new Ui.Card { Margin = new Thickness(0, 0, 0, 4), Content = Stack(
                 Header("API Key", null), makerAbout, Small("只存进 Windows 凭据管理器，不写文件"), sourceTrack, key,
-                Row(Act("验证并保存", async () => await SaveKey(), true), Act("删除密钥", DropKey), links)) };
+                Row(Act("验证并保存", async () => await SaveKey(), true), Act("删除密钥", DropKey), links), byHand) };
             (invite, first, _) = Invite(Header("有邀请码吗？", "有就填在这儿，直接用 GPT 6.2 Sol，不用自己申请 Key。"),
                 Act("没有，用自己的 Key", () => { Check(null); Say($""); first!.Text = ""; invite!.Visibility = Visibility.Collapsed; welcome.Visibility = Visibility.Visible; }));
             leave = Act("退出试用", Leave);
@@ -165,7 +167,7 @@ namespace Deepfall
                 Field("接口地址", url), Field("型号名", model), Field("API Key", secret), tryRow) };
             // As with a key: half typed, it keeps its card on screen.
             // Typing on ends a try of what was there before; a key once tried goes with its address.
-            void Typed() { picked = drawn; if (checking == Maker.Custom) { Check(null); Say($""); } }
+            void Typed() { picked = drawn; if (panel.Own != null) panel.Own = (url.Text, model.Text); if (checking == Maker.Custom) { Check(null); Say($""); } }
             url.TextChanged += (_, __) => { if (!filling) { Typed(); if (sent != null && sent != url.Text.Trim()) (secret.Password, sent) = ("", null); } Hint(); };
             model.TextChanged += (_, __) => { if (!filling) Typed(); };
             secret.PasswordChanged += (_, __) => { if (secret.Password.Length > 0) Typed(); };
@@ -239,7 +241,7 @@ namespace Deepfall
             welcome.Visibility = tab == "account" && !Maker.All.Any(m => m.Stored) ? Visibility.Visible : Visibility.Collapsed;
             if (welcome.Visibility == Visibility.Visible) guide.Visibility = Visibility.Visible;
             // The invite code is asked for first; the way with a key follows once it is skipped.
-            invite.Visibility = welcome.Visibility == Visibility.Visible && Maker.Offered ? Visibility.Visible : Visibility.Collapsed;
+            invite.Visibility = welcome.Visibility == Visibility.Visible && Maker.Offered && panel.Own == null ? Visibility.Visible : Visibility.Collapsed;
             if (invite.Visibility == Visibility.Visible) welcome.Visibility = Visibility.Collapsed;
             if (before != null)
             {
@@ -249,7 +251,10 @@ namespace Deepfall
             }
             if (tab != null || nav.SelectedItem == null) nav.SelectedItem = nav.Items.Cast<ListBoxItem>().First(t => (string)((FrameworkElement)t.Tag).Tag == (tab ?? "general"));
             picked = null;
+            // Back where the address is to be filled in, with what was typed of it.
+            if (panel.Own is var (at0, name0) && panel.Vendor == null) { (picked, filling) = (Maker.Custom, true); (url.Text, model.Text) = (at0, name0); filling = false; }
             Refresh();
+            if (panel.Queued) Say(PanelWindow.Later);
             Show();
             if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
             Activate();
@@ -323,7 +328,9 @@ namespace Deepfall
             sourceTrack.Visibility = m.Id == "kimi" ? Visibility.Visible : Visibility.Collapsed;
             // More of them in the same room, so each a little narrower.
             if (panel.State.Count > 0) customizable = panel.State.ContainsKey("custom");
-            var offered = customizable && invite.Visibility != Visibility.Visible && welcome.Visibility != Visibility.Visible;
+            var fresh = welcome.Visibility == Visibility.Visible;
+            byHand.Visibility = fresh && (customizable || panel.State.Count == 0) ? Visibility.Visible : Visibility.Collapsed;
+            var offered = invite.Visibility != Visibility.Visible && (custom || customizable && !fresh);
             var shown = makers.Length - (offered ? 0 : 1);
             foreach (var (choice, button) in makers)
             {
@@ -357,6 +364,7 @@ namespace Deepfall
         {
             picked = m;
             if (checking != null && checking != m) { Check(null); Say($""); }
+            panel.Own = m == Maker.Custom && panel.Vendor == null && !Maker.All.Any(x => x.Stored) ? (url.Text, model.Text) : null;
             if (Ready(m)) panel.Use(m.Id);
             if (m.Id == panel.Vendor && m.Stored) picked = null;   // the page follows the host again
             Model();
@@ -410,13 +418,14 @@ namespace Deepfall
             if (at.Length == 0 || name.Length == 0) { Say($"先填接口地址和型号名。"); return; }
             if (value.Length == 0 && Maker.Kept() is { } kept && kept.url == at && kept.key != "none") value = kept.key;
             (checking, sent) = (Maker.Custom, at);
-            Say($"正在试连，最多等两分钟…");
-            var said = await panel.Try(at, name, value);
-            if (mine != asking) return;
+            Say(panel.Up ? PanelWindow.Asking : PanelWindow.Later);
+            var said = await panel.Try(at, name, value, () => mine == asking);
+            if (said == null || mine != asking) return;
             checking = null;
-            if (!((string?)said?["route"] is string route)) { panel.Tell($"{(string?)said?["error"] ?? Lang.Of("没试成，再试一次。")}"); return; }
+            if (!((string?)said["route"] is string route)) { panel.Tell($"{(string?)said["error"] ?? Lang.Of("没试成，再试一次。")}"); return; }
             if (!Native.SaveSecret(Maker.Custom.Target, route + " " + (value.Length > 0 ? value : "none"))) { panel.Tell(NotSaved); return; }
             secret.Password = "";
+            panel.Own = null;
             panel.RestartHost("custom");
             panel.Tell($"试通了，已保存，后台正在重启。");
         }

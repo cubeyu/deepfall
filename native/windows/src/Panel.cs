@@ -386,6 +386,9 @@ namespace Deepfall
                         else Shown(want);
                     }
                     settings?.Refresh();
+                    // The first start's address was waiting for this: its page comes to the front, then what was typed is tried.
+                    if (back && Own != null && Vendor == null && settings?.IsActive != true) OpenSettings("account");
+                    if (back && Queued) { Tell(Asking); AskTry(); }
                     if (back && leaving != null) { if (leaving == "trial") _ = SayLeft(); leaving = null; }
                     break;
                 case "tried": if ((string?)m["id"] == trying.id) trying.done?.TrySetResult(m); break;
@@ -604,18 +607,25 @@ namespace Deepfall
             host.Send(whom == "trial" ? new { action = "leave" } : (object)new { action = "leave", text = whom });
             overdue.Start();
         }
-        // The user's own address, tried by the host the way a task will use it. Nothing comes of a try once a newer one is sent or
-        // the host goes away. The key passes through the private pipe alone, and is written nowhere.
-        (string? id, System.Threading.Tasks.TaskCompletionSource<JObject?>? done) trying;
-        public System.Threading.Tasks.Task<JObject?> Try(string url, string model, string key)
+        // The first start's address, picked and still to be filled in: what is typed of it so far, until it is kept or another
+        // maker is picked.
+        public (string url, string model)? Own;
+        public bool Up => hostUp;
+        public static readonly FormattableString Asking = $"正在试连，最多等两分钟…", Later = $"后台还在准备，好了就自动试连，不用守着。";
+        // The user's own address, tried by the host the way a task will use it; one typed before the host is there waits for it.
+        // Nothing comes of a try once a newer one is sent (null) or the host goes away (nothing in it). The key passes through the
+        // private pipe alone, and is written nowhere.
+        (string? id, System.Threading.Tasks.TaskCompletionSource<JObject?>? done, Action? ask) trying;
+        public System.Threading.Tasks.Task<JObject?> Try(string url, string model, string key, Func<bool> wanted)
         {
             trying.done?.TrySetResult(null);
-            var done = new System.Threading.Tasks.TaskCompletionSource<JObject?>();
-            trying = (Guid.NewGuid().ToString(), done);
-            if (hostUp) host.Send(new { action = "try", trying.id, text = new JObject { ["url"] = url, ["model"] = model, ["key"] = key }.ToString(Newtonsoft.Json.Formatting.None) });
-            else done.SetResult(new JObject { ["error"] = Lang.Of("后台还没准备好，等几秒再试。") });
+            var (id, done) = (Guid.NewGuid().ToString(), new System.Threading.Tasks.TaskCompletionSource<JObject?>());
+            trying = (id, done, () => { if (wanted()) host.Send(new { action = "try", id, text = new JObject { ["url"] = url, ["model"] = model, ["key"] = key }.ToString(Newtonsoft.Json.Formatting.None) }); else done.TrySetResult(null); });
+            if (hostUp) AskTry();
             return done.Task;
         }
+        public bool Queued => trying.ask != null;
+        void AskTry() { var ask = trying.ask; trying.ask = null; ask?.Invoke(); }
         // The host's first answer can come before it has its keys, so a moment later.
         async System.Threading.Tasks.Task SayLeft()
         {
@@ -627,7 +637,7 @@ namespace Deepfall
         // To the settings window open now, which may not be the one that asked.
         public void Tell(FormattableString text) => settings?.Say(text);
         // Without a host: nothing it said still holds, and speech it was to recognise is dropped.
-        void Down() { CancelVoice(); trying.done?.TrySetResult(null); State = new JObject(); speech = hostUp = false; phase = "off"; settings?.Refresh(); }
+        void Down() { CancelVoice(); if (!Queued) trying.done?.TrySetResult(new JObject()); State = new JObject(); speech = hostUp = false; phase = "off"; settings?.Refresh(); }
         public void CancelPrepare() => host.Cancel();
         public void Quit()
         {

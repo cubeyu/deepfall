@@ -45,7 +45,8 @@ final class Setup: ObservableObject {
         Vendor(id: "trial", name: tr("试用"), company: "", list: $0 + "/v1/trial/redeem",
                about: tr("试用时，截图、指令和录音会先经过 Deepfall 的中转服务器，再发给 OpenAI。中转只记用量，不留内容。"), links: [(tr("了解详情"), $0 + "/privacy")])
     } }
-    // An address of the user's own, kept in one keychain item with its key: "dialect address model key". Settings alone offers it.
+    // An address of the user's own, kept in one keychain item with its key: "dialect address model key". The onboarding offers
+    // it below its companies.
     static var custom: Vendor {
         Vendor(id: "custom", name: tr("自己填"), company: "", list: "",
                about: tr("接别家兼容 OpenAI 的模型，或者自己电脑上跑的。截图和指令发到你填的这个地址。它不带语音识别：连了 DeepSeek，说话的录音就发给 DeepSeek 识别；没连就先打字。"), links: [])
@@ -144,6 +145,8 @@ final class Setup: ObservableObject {
     func otherSide(_ v: Vendor) -> Vendor? { Setup.vendors.first { $0.maker == v.maker && $0.id != v.id && (using == $0.id || saved.contains($0.id)) } }
     // Onboarding was given a pass: no key to ask for.
     var trialing: Bool { maker == "trial" && connected("trial") }
+    // Only the host can try an address of the user's own: before it is there, onboarding goes on without one and comes back to it.
+    var awaiting: Bool { !bridged && maker == "custom" && !connected("custom") }
     // The vendor onboarding goes on with: the one on show, else the one in use, else the first of the user's own connected.
     var chosen: Vendor? {
         maker.isEmpty ? nil : ([maker, vendor].compactMap { $0 } + Setup.own.map(\.maker)).first(where: connected).flatMap { id in Setup.vendors.first { $0.id == id } }
