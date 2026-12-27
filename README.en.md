@@ -27,6 +27,12 @@
   <a href="README.md"><strong>简体中文</strong></a>　·　<a href="#install">Install</a>　·　<a href="#permissions-and-privacy">Privacy</a>　·　<a href="#faq">FAQ</a>　·　<a href="CHANGELOG.en.md">Changelog</a>　·　<a href="https://github.com/kingcharleslzy-ai/deepfall/issues/new">Feedback</a>
 </p>
 
+<p align="center">
+  <img src="assets/en-hero.gif" width="720" alt="Screen recording: Deepfall gets one request, sets two filters on an apartment listings page, sorts it by rent, then types the three cheapest into a new TextEdit document">
+  <br>
+  <sub>“Find 2-bedrooms under $2,500, cheapest first. Put the top three in a new TextEdit document.”<br>One request, two apps. Real recording, sped up 5×; the listings are made up.</sub>
+</p>
+
 - **It does the clicking and typing for you.** Ask in one sentence. Deepfall works in Chrome, Word, Finder and your other desktop apps, then checks the result. With an optional add-on it also edits Word, Excel and PowerPoint files directly, and reads, merges and creates PDFs.
 - **You see every step.** The panel shows what it is doing right now, with the step number and the time. Click the small arrow to watch the code it writes.
 - **You can stop it or change your mind at any time.** Say one more sentence and it carries on with the change. Say “stop” or click **Stop** and it stops. You can keep using other apps while it works, and it lets go the moment you click or type in the one it is using.
@@ -34,12 +40,6 @@
 - **Careful with your data.** Screenshots and instructions go only to the company whose model you picked, voice recordings to the one that recognizes them; with an invite code they pass through Deepfall's relay first. Your key stays in the Mac keychain or Windows Credential Manager. Apps on your block list are off limits.
 - **Mac and Windows, English and Chinese.** Double-click to install, with no terminal and no administrator rights. In English, Deepfall answers in the language you speak to it.
 - **Bluebell the desktop pet, or a minimal bar.** Bluebell is an original character who lives on your desktop. She changes pose with each step, sends flowers flying when you rub her head, plays peekaboo at the screen edge and falls asleep after 3 quiet minutes. Prefer something quieter? Right-click her and switch to the minimal bar.
-
-<p align="center">
-  <img src="assets/hero-demo.gif" width="512" alt="Deepfall 0.21 promo preview: after one sentence, the AI pointer filters, sorts and stars rows on a web page, switches to TextEdit and types, creates a card in Contacts, and steps through =SUM formulas cell by cell in a spreadsheet; it also shows Bluebell turning see-through so your mouse stays free, falling asleep after 3 idle minutes, the pet and the minimal bar, and the Windows build">
-  <br>
-  <sub>Promo preview, cut from real recordings in a Mac virtual machine, with a clip from a real Windows PC near the end. Sped-up parts are marked top right. The recorder cannot capture the pointer, so it is redrawn from the real action log, as noted bottom left. All demo data is made up; on-screen text is Chinese.</sub>
-</p>
 
 ## What it can actually do
 
@@ -56,29 +56,31 @@ Say any of these, or paste one into the panel:
 Changed your mind midway? Say “Make it Monterey and keep that photo.” Deepfall stops cleanly, rereads the window and continues with the change.
 
 <p align="center">
-  <img src="assets/09-hero-workspace.png" width="100%" alt="Deepfall at work: the panel at the top of the screen shows 执行中 (working) with a red stop button while a browser below searches the web by itself">
+  <img src="assets/en-working.png" width="100%" alt="Deepfall at work: the bar at the top of the screen shows the current step and a red Stop button while Safari looks something up on Wikipedia by itself">
+  <br>
+  <sub>Page on screen: <a href="https://en.wikipedia.org/wiki/Half_Dome">Half Dome</a> on Wikipedia, CC BY-SA 4.0. Photo: Thomas Wolf, www.foto-tw.de, <a href="https://creativecommons.org/licenses/by-sa/3.0">CC BY-SA 3.0</a>.</sub>
 </p>
 
 **Latest: 0.23.0.** You can pick the model now: DeepSeek, GPT, Gemini or Kimi, with your own key. Pick DeepSeek to spend less or GPT to go faster; we have not yet run a whole task on Kimi with a real key. Deepfall speaks English too, and a new install follows your system language. With an invite code, you can try GPT 6.2 Sol without a key, except where OpenAI isn't available. Deepfall also says which company refused and what to do when a key is wrong, an allowance is used up or the network is down. Windows can set the thinking level too, and on the Mac an empty input box no longer holds back an update. [Full changelog →](CHANGELOG.en.md)
 
 <p align="center">
-  <img src="assets/v019-bluebell-light.png" width="48%" alt="Light theme: Bluebell, a small blue-haired pet in a maid dress with a fish tail, sits on the desktop; above her a frosted white input bar reads 想让我帮你做什么？ (What can I do for you?), with send and microphone buttons">
-  <img src="assets/v019-bluebell-dark.png" width="48%" alt="Dark theme: the same Bluebell with a frosted charcoal input bar above her reading 想让我帮你做什么？ (What can I do for you?), with send and microphone buttons">
+  <img src="assets/en-bluebell-light.png" width="48%" alt="Light theme: Bluebell, a small blue-haired pet in a maid dress with a fish tail, sits on the desktop under an input bar that reads “What can I do for you?”">
+  <img src="assets/en-bluebell-dark.png" width="48%" alt="Dark theme: the same Bluebell under a dark input bar">
 </p>
 
 > **Experimental.** Longer tasks can take several minutes and complex layouts can still trip it up. Start with windows that hold nothing private, and ask it to stop before consequential actions.
 
 ## The panel and the menu
 
-There is one slim panel. It opens next to Bluebell, or at the top center of the screen if you use the minimal bar. The screenshots in this table show the Chinese interface; the English one has the same layout.
+There is one slim panel. It opens next to Bluebell, or at the top center of the screen if you use the minimal bar.
 
-| State | Screenshot | What is happening |
-| --- | --- | --- |
-| **Standby** | <img src="assets/01-panel-idle-standby.png" width="400" alt="Standby panel: whale icon, Deepfall, 点击打字 (click to type) and a microphone on the right"> | Click the panel to type, or the microphone to talk. About 1.5 seconds of silence ends the sentence and starts the task. You can keep going, sentence after sentence. |
-| **Typing** | <img src="assets/02-panel-typing.png" width="400" alt="Typing: the field reads 算一下 19 乘 23 (work out 19 times 23), with send and microphone buttons on the right"> | Press Return or the blue arrow to send, <kbd>⇧</kbd> + Return for a new line, <kbd>Esc</kbd> to leave. |
-| **Hide on hover** | <img src="assets/03-panel-hover-fold.png" width="400" alt="On hover, an × appears at the top left of the panel"> | Move the mouse over the panel and an × appears. Click it, or press the shortcut again, to hide the panel and turn the mic off. **The running task is not affected.** |
-| **Short reply** | <img src="assets/05-panel-reply-bubble.png" width="400" alt="A reply bubble below the panel: 19 乘 23 等于 437 (19 times 23 is 437)"> | The answer opens below the panel in one sentence. If there is nothing to answer, you just see Done for 2 seconds. |
-| **Menu** | Click the menu bar icon or right-click Bluebell | Show panel / Hide panel, Quick actions, Guide mode (it points, you click), Stop this task, Continue, Update now (when there is a new version), Switch to the minimal bar / Bring back Bluebell, Settings…, Restart background service and Quit Deepfall. Everything else is in Settings. |
+| State | What is happening |
+| --- | --- |
+| **Standby** | <img src="assets/en-panel-standby.png" width="340" alt="The panel on standby: whale icon, Deepfall, “Click to type” and a microphone"><br>Click the panel to type, or the microphone to talk. About 1.5 seconds of silence ends the sentence and starts the task. You can keep going, sentence after sentence. |
+| **Typing** | <img src="assets/en-panel-typing.png" width="340" alt="Typing “What's a 20% tip on $64?”, with send and microphone buttons on the right"><br>Press Return or the blue arrow to send, <kbd>⇧</kbd> + Return for a new line, <kbd>Esc</kbd> to leave. |
+| **Hide on hover** | <img src="assets/en-panel-hide.png" width="340" alt="With the mouse over the panel, an × appears at the top left"><br>Move the mouse over the panel and an × appears. Click it, or press the shortcut again, to hide the panel and turn the mic off. **The running task is not affected.** |
+| **Short reply** | <img src="assets/en-panel-reply.png" width="340" alt="The answer under the panel: 20% of $64 is $12.80, making the total $76.80"><br>The answer opens below the panel in one sentence. If there is nothing to answer, you just see Done for 2 seconds. |
+| **Menu** | Click the menu bar icon or right-click Bluebell for Show panel / Hide panel, Quick actions, Guide mode (it points, you click), Stop this task, Continue, Update now (when there is a new version), Switch to the minimal bar / Bring back Bluebell, Settings…, Restart background service and Quit Deepfall. Everything else is in Settings. |
 
 ## More than a wrapper
 
