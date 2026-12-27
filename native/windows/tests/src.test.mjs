@@ -266,17 +266,16 @@ test('#574 explicit open: dfOpen brings the app forward itself, once, whether it
   Object.defineProperty(process, 'platform', { value: real })
 })
 
-test('#574 follow-up: read the front window when no running target is named, never start a stopped app', async () => {
+test('#574 follow-up: keep a running target, fall back if it quit, never read another app for a launch', async () => {
   const { discover } = await load('desktop', 'darwin')
   const names = new Map([['照片', 'com.apple.Photos'], ['计算器', 'com.apple.calculator']])
   const front = { name: '照片', id: 'com.apple.Photos', pid: 116 }
-  for (const text of ['切换到个人收藏', '打开计算器算一下']) {
-    const read = await helperRun('darwin', discover(text, names, front), { running: ['com.apple.Photos'] })
-    assert.deepEqual(read.log, ['listApps', 'getApp:116'])
-    assert.match(read.out, /dfApp = 应用「Photos」的对象/)
-  }
-  const quit = await helperRun('darwin', discover('切换到个人收藏', names, front))
-  assert.ok(!quit.log.some(l => l.startsWith('getApp')))
+  const read = (text, running) => helperRun('darwin', discover(text, names, front, [], false, 'com.apple.Notes'), { running })
+  const both = ['com.apple.Photos', 'com.apple.Notes']
+  assert.deepEqual((await read('再看一眼', both)).log, ['listApps', 'getApp:115'])
+  assert.deepEqual((await read('再看一眼', [front.id])).log, ['listApps', 'getApp:116'])
+  for (const text of ['切换到个人收藏', '打开计算器算一下', '计算器算一下'])
+    assert.deepEqual((await read(text, both)).log, ['listApps'])
   Object.defineProperty(process, 'platform', { value: real })
 })
 
@@ -327,16 +326,16 @@ async function session(platform, { blocked = () => undefined, effort = 'off', te
 }
 const opened = [['getApp', { selector: 'com.apple.Photos' }, { appHandle: 'h1', bundleId: 'com.apple.Photos', name: '照片', running: true }], ['activate', { appHandle: 'h1' }, { dispatched: true }]]
 
-test('#574 later lines: the open shortcut and the read of the front app, Mac; Windows keeps the warm target', async () => {
+test('#574 later lines: the open shortcut and the warm read of the last app, Mac; Windows keeps the warm target', async () => {
   const mac = await session('darwin')
   const first = await mac.line('打开照片')
   assert.equal(first.detail, '本机正在处理明确指令。')
   assert.equal(first.code, 'var [dfApp, dfWin] = await dfOpen("com.apple.Photos")\n')
   mac.ops(...opened); mac.end()
   assert.equal(mac.ctl.status(mac.agent).target, 'com.apple.Photos')
-  const second = await mac.line('切换到个人收藏')
+  const second = await mac.line('再看一眼')
   assert.equal(second.detail, '正在读取目标窗口。')
-  assert.match(second.code, /dfDiscover\("切换到个人收藏",\[\],\{"name":"照片"/)
+  assert.match(second.code, /dfDiscover\("再看一眼",\[\],.*,false,"com\.apple\.Photos"\)/)
   mac.end()
   const third = await mac.line('打开备忘录')
   assert.equal(third.detail, '本机正在处理明确指令。')

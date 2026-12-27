@@ -128,7 +128,7 @@ var dfReadPage = async (win, { from = 0 } = {}) => {
   return inspect(text + (next ? "\n（本次只到第 " + (from + 5800) + " 字，余文用 await dfReadPage(dfWin, { from: " + (from + 5800) + " }) 续读）" : "") + (page.note ? "\n" + page.note : "")), text
 }
 // The opening read selects only a live process, never an app to start.
-var dfDiscover = async (head, aliases, front, order, words, teach) => {
+var dfDiscover = async (head, aliases, front, order, words, teach, last) => {
   const show = a => a.name + " | " + a.id + " | " + a.pid
   inspect("frontmost: " + (front ? show(front) : "未知") + "\nwindowOrder: " + JSON.stringify(order.map(show)))
   const caps = await cua.getCapabilities()
@@ -141,8 +141,13 @@ var dfDiscover = async (head, aliases, front, order, words, teach) => {
   inspect({candidates, running:apps.map(({id,pid,displayName})=>displayName + " | " + id + (pid ? " | " + pid : ""))})
   const named = candidates.filter(a => a.pid)
   const absent = teach && !named.length && aliases.length ? "「" + aliases[0][0] : ""
-  if (teach && !absent && !named.length && /打开|启动|切换到|进入|\b(?:open|launch|start|switch to)\b/iu.test(head)) return
-  const match = named.length === 1 ? named[0] : teach && named.length ? undefined : front && apps.find(a => a.pid === front.pid)
+  // A stopped or unresolved launch target never warrants reading another document.
+  const launch = /打开|启动|切换到|进入|\b(?:open|launch|start|switch to)\b/iu.exec(head)
+  if (!absent && !named.length && (aliases.length || launch && (teach || /^(?:请|帮我|please)?\s*$/iu.test(head.slice(0, launch.index))))) return
+  // An unnamed follow-up stays with the last app while it runs, even in the background (#574).
+  const prior = !named.length && last ? apps.filter(a => a.pid && [a.id, String(a.pid), a.displayName].some(v => v && v.toLowerCase() === last.toLowerCase())) : []
+  const match = named.length === 1 ? named[0] : teach && named.length ? undefined :
+    prior.length ? (prior.length === 1 ? prior[0] : undefined) : front && apps.find(a => a.pid === front.pid)
   if (!match || /deepfall/i.test(match.displayName + " " + match.id)) return absent ? inspect(absent + "${closedTail}") : undefined
   const app = await cua.getApp(String(match.pid))
   ${windowTargets}
@@ -397,16 +402,16 @@ const named = (text: string, names: ReadonlyMap<string, string>) => {
 }
 
 // Hints only. A name in the request never grants access or chooses a window.
-// One running app the request names is read first, otherwise the front app;
+// Prefer the named running app, then the last target, then the front app;
 // the caller has already removed blocked apps from the front candidates.
-export function discover(text: string, names: ReadonlyMap<string, string>, front?: Front, order: Front[] = [], teach = false) {
+export function discover(text: string, names: ReadonlyMap<string, string>, front?: Front, order: Front[] = [], teach = false, last?: string) {
   const head = headOf(text), aliases = named(text, names)
   // Generic words from the request: quoted text, codes such as order numbers, short phrases.
   const words = [...new Set([...text.matchAll(/[“"「『‘]([^”"」』’]{1,40})[”"」』’]/gu)].map(m => m[1])
     .concat(text.match(/[A-Za-z0-9][\w.-]{2,}/g) ?? [], text.split(/[\s，,。；;：:、！!？?“”"「」『』‘’'（）()]+|的|和|与|把|将|并|再|然后/u)
       .filter(w => w && w.length >= 2 && w.length <= 6)))].slice(0, 8)
   return String.raw`
-var dfFound = typeof dfDiscover === "function" ? await dfDiscover(${JSON.stringify(head)},${JSON.stringify(aliases)},${JSON.stringify(front ?? null)},${JSON.stringify(order)},${JSON.stringify(words)}${teach ? ',true' : ''}) : undefined
+var dfFound = typeof dfDiscover === "function" ? await dfDiscover(${JSON.stringify(head)},${JSON.stringify(aliases)},${JSON.stringify(front ?? null)},${JSON.stringify(order)},${JSON.stringify(words)}${teach ? ',true' : last ? ',false,' + JSON.stringify(last) : ''}) : undefined
 var dfApp = dfFound?.app, dfWin = dfFound?.win, dfTree = undefined
 `
 }
