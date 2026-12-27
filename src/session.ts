@@ -40,13 +40,12 @@ function cuaText(text: string) {
   text = text.replace(/^Computer Use actions have four levels of disruption:\n\n1\. .*\n(?:[234]\. \*\*Level .*\n){3}/m,
     levels => (levels.includes('disabled') ? '1. System input is disabled.' : '1. System input.') +
       ' 2. Activation takes focus. 3. Restoring a window changes layout without taking focus and may leave it covered. 4. Background actions do not interrupt the user.\n')
-    .replace(/^Use the least disruptive action .*$/m, 'Start in background. Prefer invoke(id) for default actions. Restore minimized windows with window.show() and check. Only if needed, explain and app.activate(), then observe.')
+    .replace(/ invoke usually does not require activating the app\..*$/m, ' Restore minimized windows with window.show() and check. Only if needed, explain and app.activate().')
     .replace(/^System keyboard or mouse input is the most disruptive option .*$/m,
       'Only after confirmed background failure, activate and retry. If still ineffective, pass useSystemInput:true per action without asking. Foreground only, point unobscured. No subagents.')
     .replace(/^Explicit downs from sendKeyEvent .*$/m, 'sendKeyEvent/toggleMouse downs persist across turns. Release on the same target and route. Reminders list holds. Failure, cancellation or disconnect releases in reverse order. pressKey/typeText/click/drag self-release.')
     .replace(/^Before dispatch, .* checks for a quiet interval\..*$/m, 'Input gaps:')
     .replace(/^USER_ACTIVE means .*$/m, 'USER_ACTIVE: no input sent. Stop and yield.')
-    .replace('Leave useSystemInput unset for ordinary operations, even after approval. ', '')
     .replace(/ System input requires an unobscured foreground target\. For moveBy, .*?true\./, ' System moveBy needs the pointer over the window and leaves it there.')
     .replace(/ Pass useSystemInput: true on each down .*?mouse movements\./, ' System holds allow physical dragging; up follows down.')
     .replace(/ With useSystemInput: true, the app must be in front .*?cancellation\./, ' System clicks move the pointer and hold modifiers.')
