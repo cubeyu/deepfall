@@ -15,20 +15,21 @@
           disabled: !!js process.platform !== 'darwin'
           config:
             agentPreset: ptc
-            blockSystemInput: true
+            requireSystemInputApproval: false
             progressiveDisclosure: false
             offerSkill: false
             # Owner #574: wait 0.3 s of keyboard quiet before bringing an app forward (DSH's default 1 s).
             inputGap:
               activate:
                 quietForMs: 300
+              useSystemInput: { quietForMs: 3000, maxWaitMs: 4000, events: all }
         - id: cua-windows
           name: '@deepseek-ai/dsh-cua-windows'
           inject: [cuaEnabled]
           disabled: !!js process.platform !== 'win32'
           config:
             agentPreset: ptc
-            blockSystemInput: true
+            requireSystemInputApproval: false
             progressiveDisclosure: false
             offerSkill: false
             # Owner #574: wait 0.3 s of keyboard quiet before bringing an app forward (DSH's default 1 s).

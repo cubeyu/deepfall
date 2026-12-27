@@ -415,6 +415,9 @@
 "已导入" = "Imported.";
 "没导入：{原因}" = "Couldn't import it: {原因}";
 "主题选跟随系统时，Mac 换浅色或深色，小窗和设置页立刻跟着变。蓝铃住在桌面上，点它打字，右键是菜单；输入条和回复贴着它弹出。可导入含 skin.json、社区 pet.json 或一张 PNG 的文件夹，只读图片，不运行任何东西。" = "“Follow system” switches when your Mac does. Bluebell lives on your desktop. Click her to type, or right-click for the menu. The bar and replies open next to her. To add a skin, import a folder with a skin.json, a community pet.json, or a single PNG. Deepfall only reads the pictures and never runs anything in the folder.";
+"借一下你的鼠标，你一动我就停" = "Borrowing your mouse. Move it and I'll stop.";
+"后台点不动时，借用我的鼠标" = "Borrow my mouse when background clicks don't work";
+"先把窗口切到前面，还不行才借用键鼠。你一动就停，停手几秒后继续。" = "I'll try bringing the window forward first. If I need your mouse or keyboard, I'll stop when you take over and resume after a few quiet seconds.";
 "操作时显示蓝框和指针动画" = "Show a blue border and moving pointer while working";
 "操作软件时窗口边缘亮起蓝框、指针飞到要点的地方，一眼看清它在点哪；关掉后只静态标出位置，会略快一点" = "The window Deepfall is using gets a blue border, and a pointer flies to each click. Turn this off for a plain marker, which is a little faster.";
 "默认展开实时操作与代码抽屉" = "Always show live steps and code";

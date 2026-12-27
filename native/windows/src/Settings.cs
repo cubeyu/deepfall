@@ -25,7 +25,7 @@ namespace Deepfall
         readonly ListBox nav = new ListBox { Margin = new Thickness(12, 4, 8, 12), BorderThickness = new Thickness(0), Background = Brushes.Transparent, ItemContainerStyle = Pill(typeof(ListBoxItem), ListBoxItem.IsSelectedProperty, 8) };
         readonly ContentControl page = new ContentControl();
         readonly Ui.TextBox hotkey = new Ui.TextBox { IsReadOnly = true, Width = 180, ClearButtonEnabled = false, TextAlignment = TextAlignment.Center, Cursor = Cursors.Hand };
-        readonly Ui.ToggleSwitch autostart = new Ui.ToggleSwitch(), animations = new Ui.ToggleSwitch();
+        readonly Ui.ToggleSwitch autostart = new Ui.ToggleSwitch(), animations = new Ui.ToggleSwitch(), borrow = new Ui.ToggleSwitch();
         readonly TextBlock account = Note("");
         readonly Ui.InfoBar welcome = new Ui.InfoBar { Title = Lang.Of("欢迎使用 Deepfall"), Message = Lang.Of("先挑一家模型连上：填好 Key 点「验证并保存」，之后按唤醒快捷键呼出小窗，说话或打字都行。截图、读到的内容、指令和说话的录音，会发给你连上的模型公司或你自己填的地址；其余的，Deepfall 不往外发。"),
             IsOpen = true, IsClosable = false, Severity = Ui.InfoBarSeverity.Informational, Margin = new Thickness(0, 0, 0, 12) };
@@ -109,6 +109,7 @@ namespace Deepfall
             autostart.Click += (_, __) => panel.SetAutostart(autostart.IsChecked == true);
             autostart.IsEnabled = Autostart.Installed;   // the Run entry is the installed app's: a portable copy never writes it
             animations.Click += (_, __) => panel.Send(new { action = animations.IsChecked == true ? "animations-on" : "animations-off" });
+            borrow.Click += (_, __) => panel.Send(new { action = borrow.IsChecked == true ? "mouse-on" : "mouse-off" });
             search.KeyDown += (_, e) => { if (e.Key == Key.Enter) Find(); };
             looks.SelectionChanged += (_, __) => { if (!filling && looks.SelectedItem is ComboBoxItem { Tag: string look } && look != panel.Appearance) panel.SetLook(look); };
             motion.Click += (_, __) => panel.Motion = motion.IsChecked == true;
@@ -200,6 +201,7 @@ namespace Deepfall
                 new Ui.CardControl { Icon = Look.Icon(Ui.SymbolRegular.FolderAdd24, 20), Header = Stack(new TextBlock { Text = Lang.Of("皮肤"), FontSize = 14 }, source), Content = Row(drop, Act("导入皮肤文件夹…", ImportSkin)),
                     Margin = new Thickness(0, 0, 0, 4), Padding = new Thickness(16, 14, 16, 14) },
                 Card(Ui.SymbolRegular.DarkTheme24, "外观主题", "跟随系统时随 Windows 自动切换", Track(themes)),
+                Card(Ui.SymbolRegular.CursorClick24, "后台点不动时，借用我的鼠标", "先把窗口切到前面，还不行才借用键鼠。你一动就停，停手几秒后继续。", borrow),
                 Card(Ui.SymbolRegular.CursorClick24, "操作时显示窗口边框和光标动画", "操作软件时窗口边缘亮起边框、光标飞到要点的地方；关掉后只静态标出位置", animations),
                 voiceCard, officeCard);
             var about = new Ui.Card { Margin = new Thickness(0, 0, 0, 4), Content = Row(Look.Whale(28), Stack(
@@ -269,6 +271,7 @@ namespace Deepfall
             hotkey.Text = panel.HotkeyText;
             autostart.IsChecked = Autostart.Installed && Autostart.On;
             animations.IsChecked = panel.Animations;
+            borrow.IsChecked = panel.MouseAllowed;
             foreach (var (choice, button) in themes) button.IsChecked = choice == panel.ThemeChoice;
             foreach (var (choice, button) in petSizes) button.IsChecked = choice == panel.PetSize;
             foreach (var (choice, button) in barSizes) button.IsChecked = choice == panel.BarSize;

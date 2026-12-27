@@ -39,6 +39,28 @@ namespace Deepfall
         [StructLayout(LayoutKind.Sequential)] struct LastInput { public int Size; public uint Time; }
         [DllImport("user32")] static extern bool GetLastInputInfo(ref LastInput info);
         public static uint LastInputTick() { var i = new LastInput { Size = 8 }; return GetLastInputInfo(ref i) ? i.Time : 0; }
+        [StructLayout(LayoutKind.Sequential)]
+        struct Device { public ushort Page, Usage; public uint Flags; public IntPtr Target; }
+        [StructLayout(LayoutKind.Sequential)]
+        struct Header { public uint Type, Size; public IntPtr Device, Parameter; }
+        [StructLayout(LayoutKind.Explicit, Size = 24)]
+        struct InputData { [FieldOffset(20)] public uint MouseExtra; [FieldOffset(12)] public uint KeyExtra; }
+        [StructLayout(LayoutKind.Sequential)]
+        struct Packet { public Header Header; public InputData Data; }
+        [DllImport("user32")] static extern bool RegisterRawInputDevices(Device[] devices, uint count, uint size);
+        [DllImport("user32")] static extern uint GetRawInputData(IntPtr raw, uint command, out Packet data, ref uint size, uint headerSize);
+        public static bool WatchInput(IntPtr hwnd)
+        {
+            Device DeviceFor(ushort usage) => new Device { Page = 1, Usage = usage, Flags = hwnd == IntPtr.Zero ? 1u : 0x100u, Target = hwnd };
+            return RegisterRawInputDevices(new[] { DeviceFor(2), DeviceFor(6) }, 2, (uint)Marshal.SizeOf<Device>());
+        }
+        // DSH DesktopActivity: only helper-tagged synthetic events are ours. Remote input counts too.
+        public static bool ExternalInput(IntPtr raw)
+        {
+            var size = (uint)Marshal.SizeOf<Packet>();
+            return GetRawInputData(raw, 0x10000003, out var p, ref size, (uint)Marshal.SizeOf<Header>()) == uint.MaxValue ||
+                p.Header.Device != IntPtr.Zero || (p.Header.Type == 0 ? p.Data.MouseExtra : p.Data.KeyExtra) != 0x44534843;
+        }
         [DllImport("user32")] public static extern IntPtr GetForegroundWindow();
         [DllImport("user32")] public static extern bool SetForegroundWindow(IntPtr hwnd);
         [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; }

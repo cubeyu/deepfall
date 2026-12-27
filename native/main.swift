@@ -384,6 +384,7 @@ final class Deepfall: NSObject, NSApplicationDelegate {
     var home: UInt32?
     var showReply = false, error = false, finished = false
     var animations: Bool? { didSet { settings.changed() } }
+    var mouse: Bool? { didSet { settings.changed() } }
     var flash: Timer?
     let bubble = HoldTimer(24)
     // The length of the recording being transcribed, in bytes of 16 kHz 16-bit audio.
@@ -911,7 +912,43 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         }
     }
 
+    private var borrowing = false, sendingKey = false, globalPause = false
+    private var mouseMonitors: [Any] = []
+    private var keys: UInt32 = 0
+    private var keyCount: UInt32 { CGEventSource.counterForEventType(.hidSystemState, eventType: .keyDown) }
+    private func takeOver() {
+        guard borrowing, !waitingForHost, phase == "active" else { return }
+        globalPause = true
+        waitingForHost = true
+        emit("activity")
+    }
+    private func borrow(_ on: Bool, typing: Bool = false) {
+        if borrowing && !sendingKey && keys != keyCount { takeOver() }
+        keys = keyCount
+        sendingKey = typing
+        guard on != borrowing else { return }
+        borrowing = on
+        if on {
+            hidden = false
+            let mask: NSEvent.EventTypeMask = [.mouseMoved, .scrollWheel, .leftMouseDown, .rightMouseDown, .otherMouseDown,
+                                                .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]
+            let observe: (NSEvent) -> Void = { [weak self] event in
+                if let source = event.cgEvent?.getIntegerValueField(.eventSourceUnixProcessID),
+                   let pid = pid_t(exactly: source), NSRunningApplication(processIdentifier: pid)?.bundleIdentifier == "com.deepseek.harness.computer-use" { return }
+                self?.takeOver()
+            }
+            if let global = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: observe) { mouseMonitors.append(global) }
+            if let local = NSEvent.addLocalMonitorForEvents(matching: mask, handler: { observe($0); return $0 }) { mouseMonitors.append(local) }
+        } else {
+            mouseMonitors.forEach { NSEvent.removeMonitor($0) }
+            mouseMonitors.removeAll()
+            oldUntil = ProcessInfo.processInfo.systemUptime
+            seen = [:]; touched = -1; pointer = NSEvent.mouseLocation
+        }
+    }
+
     private func checkInput() {
+        if borrowing { if !sendingKey && keys != keyCount { takeOver() }; return }
         let now = ProcessInfo.processInfo.systemUptime
         sampleTime = now
         // Input while the panel is busy or being typed into never counts later either.
@@ -940,7 +977,8 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         // No target yet: typing elsewhere, such as a password, never stops the task.
         let hit = mine == true && now - touched < 0.4
         if let id = yieldId {
-            if hit || (mine ?? true) && (moved || changed(.scrollWheel) || NSEvent.pressedMouseButtons != 0) { lastActivity = now }
+            if globalPause ? fresh.values.contains(true) || changed(.scrollWheel) || NSEvent.pressedMouseButtons != 0 :
+                hit || (mine ?? true) && (moved || changed(.scrollWheel) || NSEvent.pressedMouseButtons != 0) { lastActivity = now }
             if yields < 4 && now - lastActivity >= quiet {
                 waitingForHost = true
                 emit("idle", id: id)
@@ -958,6 +996,7 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         else if !on, let awake { ProcessInfo.processInfo.endActivity(awake); self.awake = nil }
     }
     private func suspendForLock() {
+        borrow(false)
         if phase == "active" || phase == "stopping" || yieldId != nil { emit("pause"); lockPaused = true }
         keepAwake(false)
         asks += 1; guide.clear()
@@ -966,6 +1005,7 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         collapse()
     }
     private func trackInputOff() {
+        borrow(false)
         activityTimer?.invalidate()
         activityTimer = nil
         waitingForHost = false
@@ -1534,9 +1574,12 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         if data["stopped"] as? Bool == true || type == "done" || (type == "reply" || type == "error") && !text.isEmpty { submitted = false }
         else if type == "status" { submitted = data["next"] as? Bool == true || (submitted && data["phase"] as? String != "active") }
         switch type {
+        case "mouse": mouse = data["on"] as? Bool; return
+        case "borrow": borrow(phase == "active" && data["on"] as? Bool == true, typing: data["typing"] as? Bool == true)
         case "status":
             let wasYielding = yieldId != nil
             phase = data["phase"] as? String ?? phase
+            if phase == "ready" || phase == "off" { globalPause = false }
             yields = data["yields"] as? Int ?? 0
             target = data["target"] as? String
             trackInput(data["yieldId"] as? String)
@@ -1770,7 +1813,7 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         let fit = { (zh: CGFloat, en: CGFloat) in Lang.english ? en : zh }
         let compact: CGFloat = (editing ? (running ? fit(270, 304) : fit(232, 264)) : (running ? (beating ? fit(400, 480) : fit(256, 304)) : fit(188, 228))) + (marking ? 64 : 0)
         // A notice or the handoff line is shown whole: the bar widens for it instead of cutting it off.
-        let aside = yieldId != nil ? idleLabel : notice
+        let aside = borrowing ? tr("借一下你的鼠标，你一动我就停") : yieldId != nil ? idleLabel : notice
         let said = ceil((aside as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 11 * z, weight: .medium)]).width / z)
         let width: CGFloat = max(tracing ? 400 : 0, showText ? 306 : aside.isEmpty ? compact
             : min(fit(520, 700), max(yieldId != nil ? 276 : 292, said + (beating ? 275 : running ? 215 : 160))))
@@ -1833,7 +1876,7 @@ final class Deepfall: NSObject, NSApplicationDelegate {
             return tr(steps > 0 ? "第 {步} 步 · 已用 {用时}" : "已用 {用时}", ["步": steps, "用时": used])
         }
         let prompt = pending != nil ? tr("识别中") : voice.map { !$0.watch.ready ? tr("准备中…") : $0.gate.speaking ? tr("在听你说…") : tr("正在听") } ?? (phase == "active" ? clock : nil) ?? tr("点击打字")
-        let label = yieldId != nil ? idleLabel : notice.isEmpty ? prompt : notice
+        let label = aside.isEmpty ? prompt : aside
         if !finished && !running && !listening, let logo = whale.image {
             title.image = logo
         } else {

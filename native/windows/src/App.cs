@@ -58,7 +58,13 @@ namespace Deepfall
     {
         readonly HwndSource window = new HwndSource(new HwndSourceParameters("Deepfall hotkey") { ParentWindow = new IntPtr(-3) });
         public event Action? Pressed;
-        public Hotkey() => window.AddHook((IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled) => { if (msg == 0x0312 && w == (IntPtr)1) { Pressed?.Invoke(); handled = true; } return IntPtr.Zero; });
+        public event Action? External;
+        public bool Watch(bool on) => Native.WatchInput(on ? window.Handle : IntPtr.Zero);
+        public Hotkey() => window.AddHook((IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled) => {
+            if (msg == 0x0312 && w == (IntPtr)1) { Pressed?.Invoke(); handled = true; }
+            if (msg == 0xff && Native.ExternalInput(l)) External?.Invoke();
+            return IntPtr.Zero;
+        });
         public bool Register(string gesture)
         {
             Native.UnregisterHotKey(window.Handle, 1);

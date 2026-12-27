@@ -146,8 +146,13 @@ export function apply(ctx: Context) {
   // The open session's vendor: settled before the session is built, since its tools and rules follow it.
   let vendor: Vendor | undefined
   const blocklist = installBlocklist(ctx, () => panel.apps(), apps => panel.send({ type:'blocklist', apps }))
+  const held = new Set<string>()
+  const presses = new AsyncLocalStorage<{ key?: string, mouseButton?: string, direction?: string }>()
+  let borrowing = 0, typing = 0
+  const displayBorrow = () => panel.send({ type:'borrow', on:!!(borrowing || held.size), typing:typing > 0 })
   const controller = installControl(ctx, () => panel.names(), () => panel.apps(), () => panel.context(), (path, signal, ms) => panel.scan(path, signal, ms), blocklist, (agent, view, reply, kind, mark) => {
     if (session?.agent !== agent) return
+    if (view.phase !== 'active' && held.size) { held.clear(); displayBorrow() }
     if (view.phase === 'ready') lastDoneAt = Date.now()
     if (view.phase === 'ready' || view.phase === 'paused' && !view.yieldId) void refresh()
     if (reply === undefined || view.phase !== 'active') {
@@ -167,11 +172,26 @@ export function apply(ctx: Context) {
   const selecting = new AsyncLocalStorage<{ agent: Agent, selector: string, launch?: AbortController }>()
   // DSH has selected and authorized this exact path or AppsFolder ID. The event appId is a grant digest.
   // Cancel only its pending launch: applications started by the helper belong to its kill-on-close Job.
-  if (win) ctx.on('cua/operation-submit', ({ method }) => {
-    if (method === 'launchApp') selecting.getStore()?.launch?.abort()
+  ctx.on('cua/operation-submit', ({ method, sessionId, useSystemInput, finished }) => {
+    if (win && method === 'launchApp') selecting.getStore()?.launch?.abort()
+    const press = presses.getStore()
+    const button = press && method + ':' + (press.mouseButton ?? press.key?.toLowerCase())
+    if (sessionId !== session?.agent.id || !(useSystemInput || (button && held.has(button)))) return
+    const key = method === 'pressKey' || method === 'sendKeyEvent'
+    if (button && press?.direction === 'down') held.add(button)
+    borrowing++
+    if (key) typing++
+    displayBorrow()
+    void finished.then(() => {
+      if (button && press?.direction === 'up') held.delete(button)
+      borrowing--
+      if (key) typing--
+      displayBorrow()
+    })
   })
   ctx.on('tools/execute', async (exec, next) => {
-    const op = exec.arguments as { method?: string, params?: { selector?: unknown } } | null
+    const op = exec.arguments as { method?: string, params?: { selector?: unknown, key?: string, mouseButton?: string, direction?: string } } | null
+    if (exec.name === 'cua' && op?.params?.direction) return presses.run(op.params, next)
     if (!exec.agent || !exec.parent || exec.name !== 'cua' || op?.method !== 'getApp' || !enabled(exec.agent)) return next()
     const { agent, signal } = exec
     let selector = String(op.params?.selector ?? '')
@@ -472,13 +492,13 @@ export function apply(ctx: Context) {
       panel.send('error' in heard ? { type:'voice', id, error:true, text:heard.error } : { type:'voice', id, text:heard.text })
       return
     }
-    if (action === 'animations-on' || action === 'animations-off') {
+    if (/^(animations|mouse)-(on|off)$/.test(action)) {
       // DSH's own volatile ui-cua setting, written through its config editor
       // into this profile's patch: applied at once, kept across restarts, and
       // never copied into Deepfall's storage. Off is the static pointer.
       const editor = ctx.get('configEditor'), entry = ctx.get('cuaInputPreference')?.entry
       if (!editor || !entry) throw Error(tr('当前宿主不支持切换光标动画。'))
-      await editor.edit(entry, current => ({ ...current, blockAnimations: action === 'animations-off' }))
+      await editor.edit(entry, current => ({ ...current, [action.startsWith('mouse-') ? 'blockSystemInput' : 'blockAnimations']: action.endsWith('-off') }))
       return
     }
     if (action === 'block' || action === 'unblock') {
@@ -709,6 +729,8 @@ export function apply(ctx: Context) {
     }))
   })
   const animations = () => {
+    const mouse = ctx.get('cuaInputPreference')
+    if (mouse) panel.send({ type:'mouse', on:!mouse.blocked.get() })
     const preference = ctx.get('cuaAnimationPreference')
     if (preference) panel.send({ type:'animations', on:!preference.blocked.get() })
   }
@@ -717,8 +739,9 @@ export function apply(ctx: Context) {
   ctx.inject(['speechToText'], () => { speech(); void pushState() })
   // A panel that asked before DSH's credentials were up gets the real answer.
   ctx.inject(['credentials'], () => { void refresh(); void pushState() })
-  ctx.inject(['cuaAnimationPreference'], scope => {
+  ctx.inject(['cuaAnimationPreference', 'cuaInputPreference'], scope => {
     animations()
+    scope.effect(() => scope.cuaInputPreference.onChange(animations))
     scope.effect(() => scope.cuaAnimationPreference.onChange(animations))
   })
   installExpLog(ctx, text => void onPanel({ action: 'submit', text }).catch(() => expLog('submit-error')))

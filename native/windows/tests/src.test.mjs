@@ -385,7 +385,7 @@ test('#574 owner setting: 300 ms of keyboard quiet before activate, for the Mac 
   for (const id of ['cua-macos', 'cua-windows']) {
     const block = patch.slice(patch.indexOf(`id: ${id}`)).split(/\n {8}- id:/)[0]
     assert.match(block, /\n {12}inputGap:\n {14}activate:\n {16}quietForMs: 300(?:\n|$)/, id)
-    assert.doesNotMatch(block, /maxWaitMs|show:|useSystemInput:/, id)
+    assert.doesNotMatch(block.split('useSystemInput:')[0], /maxWaitMs|show:/, id)
   }
 })
 
@@ -501,7 +501,7 @@ test('#586 pointer flights take 150 ms, the 300 ms keyboard quiet stays', () => 
   const block = patch.slice(patch.indexOf('id: cua-animations'))
   assert.match(block, /\n {10}config:\n(?: {12}#.*\n)? {12}timeoutMs: 150(?:\n|$)/)
   assert.equal(patch.match(/timeoutMs: \d+/g).join(), 'timeoutMs: 150')
-  assert.equal(patch.match(/quietForMs: 300/g).length, 2)
+  assert.equal(patch.match(/quietForMs: 300\b/g).length, 2)
 })
 
 test.after(() => rmSync(out, { recursive: true, force: true }))

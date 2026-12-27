@@ -630,6 +630,8 @@ struct SettingsView: View {
             }
         } header: { Text(tr("外观")) } footer: { caption(tr("主题选跟随系统时，Mac 换浅色或深色，小窗和设置页立刻跟着变。蓝铃住在桌面上，点它打字，右键是菜单；输入条和回复贴着它弹出。可导入含 skin.json、社区 pet.json 或一张 PNG 的文件夹，只读图片，不运行任何东西。")) }
         Section {
+            toggle(tr("后台点不动时，借用我的鼠标"), tr("先把窗口切到前面，还不行才借用键鼠。你一动就停，停手几秒后继续。"), Binding(get: { model.app.mouse ?? true },
+                set: { model.app.emit($0 ? "mouse-on" : "mouse-off") })).disabled(model.app.mouse == nil)
             toggle(tr("操作时显示蓝框和指针动画"), tr("操作软件时窗口边缘亮起蓝框、指针飞到要点的地方，一眼看清它在点哪；关掉后只静态标出位置，会略快一点"), Binding(get: { model.app.animations ?? true },
                 set: { model.app.emit($0 ? "animations-on" : "animations-off") })).disabled(model.app.animations == nil)
             toggle(tr("默认展开实时操作与代码抽屉"), tr("任务进行时在小窗下方显示每一步和正在执行的代码"), Binding(get: { model.app.traceOn },

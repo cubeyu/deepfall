@@ -78,7 +78,7 @@ This file is the engineering contract for contributors and coding agents. Read i
 
 **小窗与输入**
 
-- 不要给小窗挂 `.listenOnly` 的 `CGEventTap`：会带来系统“输入监控”权限风险。要监测用户的物理操作，改用零权限的硬件输入空闲时间接口。
+- 不要给小窗挂 `.listenOnly` 的 `CGEventTap`：会带来系统“输入监控”权限风险。要监测用户的物理操作，改用零权限的硬件输入空闲时间接口。仅借用系统键鼠期间可用 NSEvent 临时观察鼠标事件，归还即撤，不监听键盘。
 
 ## 5. 电脑控制分层规范（长期有效）
 
