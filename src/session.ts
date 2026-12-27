@@ -35,10 +35,14 @@ const parts: [string, object?][] = [['tool-bash', { enableRunInBackground: false
   ['tool-web', { fetch: true, searchTimeoutMs: 60000 }], ['tool-skill'], ['tool-document']]
 // Windows: PowerShell in the bash slot; no skill or document tools without the office engine.
 if (win) parts.splice(0, parts.length, ['tool-pwsh', { enableRunInBackground: false }], parts[1]!, parts[2]!)
-// The one line where the model reads about drag: `into` is added to that call by dropHelpers. The setup advice cut here pays for it.
-const cuaText = (text: string) => win ? text : text.replace(/^(- drag\(.*options\?: \{ )(.*)drag between two points of one window\./m,
-  "$1into?: Window, $2drag between two points of this window; with into: otherWindow, to is a pixel of that window's screenshot.")
-  .replace(' Use the Computer Use permission page to grant the helper application Accessibility and Screen Recording permissions in System Settings.', '')
+// Keep the full method catalog and the advice following the table, including its references to levels 2 and 3.
+function cuaText(text: string) {
+  text = text.replace(/^Computer Use actions have four levels of disruption:\n\n1\. .*System input is disabled.*\n(?:[234]\. \*\*Level .*\n){3}/m,
+    '1. System input is disabled. 2. Activation takes focus. 3. Restoring a window changes layout without taking focus and may leave it covered. 4. Background actions do not interrupt the user.\n')
+  return win ? text : text.replace(/^(- drag\(.*options\?: \{ )(.*)drag between two points of one window\./m,
+    "$1into?: Window, $2drag between two points of this window; with into: otherWindow, to is a pixel of that window's screenshot.")
+    .replace(' Use the Computer Use permission page to grant the helper application Accessibility and Screen Recording permissions in System Settings.', '')
+}
 const compaction: [string, object?][] = [['compaction-basic'],
   ['compaction-tool-result-pruner', { thresholdChars: 8192, headChars: 4096, tailChars: 1024 }]]
 
