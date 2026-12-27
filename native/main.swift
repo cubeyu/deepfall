@@ -1262,7 +1262,7 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         settings.refresh()
     }
     // The first permission report (or none within five seconds) decides an upgrade's onboarding.
-    var upgrading = false
+    var upgrading = false, checkedFrame = false
     func settleUpgrade(_ granted: Bool) {
         guard upgrading else { return }
         upgrading = false
@@ -1650,6 +1650,10 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         case "animations": animations = data["on"] as? Bool; return
         case "state":
             onboarding.setup.host = data
+            if OnboardingFlow.done, !checkedFrame, data["cua"] as? Bool == true, free, !busy {
+                checkedFrame = true
+                emit("permissions-once")
+            }
             // Back from leaving the trial. The first answer can come before the host has its keys, so a moment later.
             if UserDefaults.standard.bool(forKey: "trial.left") {
                 UserDefaults.standard.removeObject(forKey: "trial.left")
@@ -1673,7 +1677,18 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         case "permissions":
             onboarding.setup.accessibility = data["accessibility"] as? Bool ?? false
             onboarding.setup.screenRecording = data["screenRecording"] as? Bool ?? false
+            let startup = data["startup"] as? Bool == true
+            if !startup || (free && !busy) {
+                onboarding.setup.probe(data["helper"] as? String, automatic: startup)
+            }
             settleUpgrade(onboarding.setup.accessibility && onboarding.setup.screenRecording)
+            return
+        case "frame-start":
+            // Only a pending capture needs a hint. A missing window or a quick answer stays silent.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                guard let self, free, !busy, onboarding.setup.frame == .asking, let note = onboarding.setup.frameNote else { return }
+                say(note)
+            }
             return
         case "frame": onboarding.setup.framed(data["ok"] as? Bool ?? false); return
         case "speech":

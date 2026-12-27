@@ -590,15 +590,23 @@ export function apply(ctx: Context) {
       return
     }
     // Screen recording just turned on: one frame through DSH Computer Use, answered with a yes or no only.
-    // One probe at a time; the panel asks once per opening of its permission page.
+    // One probe at a time, on the permission page or once on an idle Mac startup.
     if (action === 'frame') {
       framing ??= (async () => {
+        await blocklist.ready
         const control = nativeControl(ctx.get('cuaAccess'))
-        const ok = !!control && await probeFrame(control, app => !!blocklist.blocked(app)).catch(() => false)
+        const beforeCapture = () => {
+          if (text !== 'startup') return true
+          if (opening || session && controller.status(session.agent).phase !== 'ready') return false
+          panel.send({ type:'frame-start' })
+          return true
+        }
+        const ok = !!control && await probeFrame(control, app => !!blocklist.blocked(app), beforeCapture).catch(() => false)
         panel.send({ type:'frame', ok })
       })().finally(() => { framing = undefined })
       return
     }
+    if (action === 'permissions-once' && !win) return pushPermissions(true)
     // The onboarding permission card: poll DSH's no-prompt status each second
     // while it is open, so a grant turns green without a restart. Off stops it.
     if (action === 'permissions-watch') {
@@ -724,9 +732,9 @@ export function apply(ctx: Context) {
       vendor:now?.id ?? (picked === '' || picked === 'custom' ? '' : null), models:vendors.map((v, i) => ({ id:v.id, name:v.name, ready:!!ready[i] })), levels:thinkingLevels.filter(l => now?.levels[l]), voice:(await listener())?.id ?? null, ...trial && { trial:row ? trialState(row) : null }, ...refused && { refused },
       custom:custom ? { url:custom.routes[0]!.url, model:custom.model } : null })
   }
-  const pushPermissions = async () => {
+  const pushPermissions = async (startup = false) => {
     const state = await ctx.get('cuaAccess')?.systemStatus().catch(() => undefined)
-    if (state?.platform === 'darwin') panel.send({ type:'permissions', accessibility:state.accessibility, screenRecording:state.screenRecording })
+    if (state?.platform === 'darwin') panel.send({ type:'permissions', startup, helper:state.helper.path, accessibility:state.accessibility, screenRecording:state.screenRecording })
   }
   ctx.effect(() => () => clearInterval(watching), 'deepfall: stop permission polling')
   const panel = installPanel(ctx, onPanel, end)

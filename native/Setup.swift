@@ -156,12 +156,14 @@ final class Setup: ObservableObject {
     }
     // The DeepSeek source was chosen in this run, so the login item must be written with it.
     private(set) var moved = false
-    @Published var accessibility = false { didSet { probe() } }
-    @Published var screenRecording = false { didSet { probe() } }
+    @Published var accessibility = false
+    @Published var screenRecording = false
     // Both grants on and no frame seen yet: the host takes one through DSH Computer Use (never this app),
     // so macOS 27's second screen question comes up here. Once per opening of a permission page.
     enum Frame { case none, asking, ok, failed }
-    @Published var frame: Frame = UserDefaults.standard.bool(forKey: "frame.ok") ? .ok : .none
+    @Published var frame: Frame = .none
+    private var frameHelper: String?
+    private var automaticFrame = false
     var frameNote: String? {
         switch frame {
         case .asking: return tr("系统如果再弹出询问，点一下「允许」，以后干活就不再问啦")
@@ -473,15 +475,22 @@ final class Setup: ObservableObject {
         refresh()
     }
     func refresh() { microphone = AVCaptureDevice.authorizationStatus(for: .audio) }
-    func probe() {
-        guard bridged, accessibility, screenRecording, frame == .none else { return }
+    func probe(_ helper: String?, automatic: Bool) {
+        guard bridged, accessibility, screenRecording, frame != .asking else { return }
+        // The running helper's executable path includes its versioned bundle digest.
+        if frameHelper != helper {
+            frameHelper = helper
+            frame = helper == UserDefaults.standard.string(forKey: "frame.ok") ? .ok : .none
+        }
+        guard frame == .none, !automatic || helper != nil else { return }
+        automaticFrame = automatic
         frame = .asking
-        emit("frame", nil)
+        emit("frame", automatic ? "startup" : nil)
     }
     func framed(_ ok: Bool) {
         guard frame == .asking else { return }
-        frame = ok ? .ok : .failed
-        if ok { UserDefaults.standard.set(true, forKey: "frame.ok") }
+        frame = ok ? .ok : automaticFrame ? .none : .failed
+        if ok, let frameHelper { UserDefaults.standard.set(frameHelper, forKey: "frame.ok") }
     }
     // Where macOS lists the control grant: Accessibility before 27, Device Control and Data
     // Access from 27, and from 27.3 possibly the per-app System & App Protection Override.

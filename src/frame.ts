@@ -16,7 +16,7 @@ export function nativeControl(access: unknown): Control | undefined {
 const neutral = ['com.apple.systempreferences', 'com.apple.finder']
 
 // Only the first usable window is captured: one system question at most, never a round of them.
-export async function probeFrame(control: Control, skip: (app: { name?: string, id?: string }) => boolean): Promise<boolean> {
+export async function probeFrame(control: Control, skip: (app: { name?: string, id?: string }) => boolean, beforeCapture = () => true): Promise<boolean> {
   const apps = await control('listApps', {})
   if (!Array.isArray(apps)) return false
   const str = (v: unknown) => typeof v === 'string' ? v : undefined
@@ -33,6 +33,7 @@ export async function probeFrame(control: Control, skip: (app: { name?: string, 
         && size(w.bounds?.width) && size(w.bounds?.height)) : undefined
     } catch { continue }
     if (!appHandle || !win) continue
+    if (!beforeCapture()) return false
     try {
       const shot = await control('screenshot', { appHandle, windowId: win.windowId })
       return typeof (shot as { data?: unknown } | undefined)?.data === 'string'
