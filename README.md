@@ -123,7 +123,7 @@ Deepfall 自带一个无界面的专用 [DeepSeek Harness](https://github.com/de
 3. 第一次安装就跟着 6 步新手引导走完：引导会联网自动装好专用后台（新电脑没装过 DSH 或 Node.js 也会自动装好，视网络 1～5 分钟，国内不开代理也会自动挑快的源，不碰你的日常 DSH），帮你连上模型（默认 DeepSeek）、打开系统权限（桌面、文稿、下载文件夹可以顺手一键授权，也可以跳过）、选好唤醒快捷键、可选装上「办公文档直编」，最后试跑一句。从旧版升级的，双击打开新应用一次即可，见下面的[从旧版升级](#从旧版升级)。
 
 <p align="center">
-  <img src="assets/v014-onboarding-welcome.png" width="32%" alt="新手引导第一步“欢迎”：蓝鲸图标、Deepfall 和三条要点说明">
+  <img src="assets/v024-setup-welcome.png" width="32%" alt="新手引导第一步“欢迎”：蓝鲸图标、Deepfall 和三条要点说明">
   <img src="assets/v014-onboarding-permissions.png" width="32%" alt="新手引导“权限”页：辅助功能、屏幕录制已允许并亮绿灯，麦克风待允许">
   <img src="assets/v014-onboarding-wake.png" width="32%" alt="新手引导“唤醒”页：大号显示当前快捷键 ⌥ 空格，下方五个预设和三张说明卡片">
 </p>
