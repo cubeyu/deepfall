@@ -285,8 +285,15 @@ const macPick = String.raw`
   const key = selector.toLowerCase()
   const alive = (await cua.listApps()).filter(a => a.isRunning && a.pid &&
     [a.id, a.identity, String(a.pid), a.displayName].some(v => v && v.toLowerCase() === key))
-  if (!alive.length) return inspect("目标应用已退出运行，不再读取它的窗口。")
+  const exited = () => inspect("目标应用已退出运行，不再读取它的窗口。")
+  if (!alive.length) return exited()
   if (alive.length !== 1) return
+  // Closing the last window may end the process between listApps and any later read.
+  return observe().catch(async error => {
+    if ((await cua.listApps()).some(a => a.isRunning && a.pid === alive[0].pid)) throw error
+    return exited()
+  })
+  async function observe() {
   const app = await cua.getApp(String(alive[0].pid))
   if (app.appHandle !== appHandle) return
   const whole = true, rest = () => app // Read once a window is gone or empty: the app itself, which is its focused window.
@@ -332,6 +339,7 @@ await (async ({ selector, appHandle, windowId, limit, failed, pixel, note, liste
     if (moves === 1 && settled && !/^The following is a diff/.test(diff)) return say(dfBrief(diff, [], limit))
   }
   say((settled || failed${win ? ' || /^No UIA notifications received/.test(diff)' : ''} ? "" : "画面在 " + cap + " 毫秒内一直在变，以下是最新状态：\n") + await dfFind(target, [], limit).finally(back))
+${win ? '' : '  }'}
 })(${JSON.stringify({ selector, appHandle, windowId, limit: refreshLimit, failed, pixel, note: shotNote, listed, read, cap: settleLimit })})
 `
 }
