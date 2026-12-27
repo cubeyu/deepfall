@@ -171,9 +171,9 @@ export function apply(ctx: Context) {
   const starting = new WeakSet<Agent>()
   const enabled = (a: Agent) => controller.status(a).phase !== 'off'
   const selecting = new AsyncLocalStorage<{ agent: Agent, selector: string, launch?: AbortController }>()
-  // DSH has selected and authorized this exact path or AppsFolder ID. The event appId is a grant digest.
-  // Cancel only its pending launch: applications started by the helper belong to its kill-on-close Job.
   ctx.on('cua/operation-submit', ({ method, sessionId, useSystemInput, finished }) => {
+    // DSH has selected and authorized this exact path or AppsFolder ID. The event appId is a grant digest.
+    // Cancel only its pending launch: applications started by the helper belong to its kill-on-close Job.
     if (win && method === 'launchApp') selecting.getStore()?.launch?.abort()
     const press = presses.getStore()
     if (sessionId !== session?.agent.id || !(useSystemInput || (press && held.has(press.button)))) return

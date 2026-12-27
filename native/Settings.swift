@@ -734,6 +734,7 @@ struct AddressFields: View {
     @State private var url = ""
     @State private var model = ""
     @State private var key = ""
+    @State private var edited = false
     @State private var sent: String?
     private var same: Bool { given && setup.address?.url == url.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var ready: Bool { !url.isEmpty && !model.isEmpty && setup.checks["custom"] != .checking }
@@ -744,11 +745,13 @@ struct AddressFields: View {
             LabeledContent("Key") { SecureField("", text: typed($key), prompt: Text(same ? tr("已存，不换就留空") : tr("换地址要重填；自己电脑上的可以不填"))).labelsHidden() }
             HStack { Spacer(); Button(tr("试连并保存"), action: test).disabled(!ready) }
         }.textFieldStyle(.roundedBorder).autocorrectionDisabled().onSubmit(test)
-            .onAppear { if let now = setup.address { (url, model) = now } }
+            .onChange(of: setup.address?.url, initial: true) {
+                if !edited, let now = setup.address { (url, model) = now }
+            }
             .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification, object: window)) { _ in key = "" }
     }
     private func typed(_ field: Binding<String>, _ then: @escaping (String) -> Void = { _ in }) -> Binding<String> {
-        Binding(get: { field.wrappedValue }, set: { if $0 != field.wrappedValue { field.wrappedValue = $0; setup.untry(); then($0.trimmingCharacters(in: .whitespacesAndNewlines)) } })
+        Binding(get: { field.wrappedValue }, set: { if $0 != field.wrappedValue { edited = true; field.wrappedValue = $0; setup.untry(); then($0.trimmingCharacters(in: .whitespacesAndNewlines)) } })
     }
     private func test() { if ready { sent = url.trimmingCharacters(in: .whitespacesAndNewlines); setup.test(url, model, key) { key = ""; done() } } }
 }
