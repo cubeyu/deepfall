@@ -354,7 +354,8 @@ export function apply(ctx: Context) {
         notices.delete(agent)
         const original = agent.model.current()
         agent.model.select(choice)
-        try { await controller.command(agent, 'start', request.text) }
+        const auto = picked === 'auto' && vendor.id === 'deepseek'
+        try { await controller.command(agent, 'start', auto ? 'auto' : request.text === 'teach' ? 'teach' : undefined) }
         catch (error) { if (original) agent.model.select(original); throw error }
       } finally { starting.delete(agent) }
     } else {

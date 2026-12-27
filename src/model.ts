@@ -13,7 +13,7 @@ import type { ZodType } from 'zod'
 import { tr } from './lang.ts'
 import { win } from './win.ts'
 
-export const thinkingLevels = ['off', 'low', 'medium', 'high'] as const
+export const thinkingLevels = ['auto', 'off', 'low', 'medium', 'high'] as const
 export type Thinking = typeof thinkingLevels[number]
 export const isThinking = (v: unknown): v is Thinking => thinkingLevels.includes(v as Thinking)
 
@@ -116,6 +116,7 @@ export const vendorOf = (m?: { provider: string, model: string }) =>
   m && vendors.find(v => v.model === m.model && v.routes.some(r => r.provider === m.provider && (registered.get(r.provider)?.url ?? r.url) === r.url))
 // The level a model really runs at: the picked one, or the nearest it has, the lower of two.
 export function level(vendor: Vendor, picked: Thinking) {
+  if (picked === 'auto') picked = 'low'
   const far = (l: Thinking) => Math.abs(thinkingLevels.indexOf(l) - thinkingLevels.indexOf(picked))
   const has = thinkingLevels.filter(l => vendor.levels[l])
   return has.length ? has.reduce((a, b) => far(b) < far(a) ? b : a) : picked
@@ -264,13 +265,10 @@ export const unread = '没读出你上次选的是哪家模型，先在设置里
 export const unconnected = '还没连上模型：在 Deepfall 设置里选一家填好 Key，或先登录 DeepSeek 官方账号。'
 
 // The settings' vendor and thinking level, kept like the block list in one DSH storage
-// domain of this profile. Low by default on the Mac: in the 0.22.0 retest the
-// hard tasks passed 24 of 24 runs, against 12 of 24 with off, and short everyday
-// ones took about as long. Windows has no such setting and stays off. DSH writes
-// the file only once one is picked, and only what was picked, so whoever never
-// picked a level follows this default.
+// domain of this profile. Mac starts at low, then adapts on DeepSeek only.
+// Windows stays off. DSH stores only explicit choices; leave them alone.
 type Settings = { thinking?: Thinking, vendor?: string }
-const standard: Thinking = win ? 'off' : 'low'
+const standard: Thinking = win ? 'off' : 'auto'
 export function installSettings(ctx: Context) {
   let value: Settings = {}
   let domain: { global: { get(): Settings, set(v: Settings): Promise<void> }, close(): Promise<void> } | undefined

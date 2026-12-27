@@ -5,7 +5,7 @@ import { statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { setTimeout as wait } from 'node:timers/promises'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { ContentBlock, ImageBlock, LlmFailure, StreamChunk, ToolCallId } from '@deepseek-ai/dsh-llm/types'
+import type { ContentBlock, ImageBlock, LlmFailure, ReasoningEffortId, StreamChunk, ToolCallId } from '@deepseek-ai/dsh-llm/types'
 import type {} from '@deepseek-ai/dsh-llm-retry'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import type {} from '@deepseek-ai/dsh-cua'
@@ -62,6 +62,7 @@ type Run = { last?: Target, seen?: Target, extra?: string, n: number, input: num
   scrolls?: { target: string, count: number }, pixel?: boolean, shown?: ContentBlock[],
   refresh?: (content: readonly { type: string }[]) => Promise<void> }
 type Control = {
+  auto?: { requests: number, reason?: 'stall' | 'limit' }
   agent: Agent
   view: Status
   revision: number
@@ -483,6 +484,7 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
       checkReady(agent)
       current = { agent, revision: 0, focus: new Map(), selectors: new Map(), windows: new Map(), teach: text === 'teach' ? { pids: new Set(), n: 0, gen: 0 } : undefined,
         view: { phase: 'ready', detail: tr('输入指令，按回车开始。') } }
+      if (text === 'auto') current.auto = { requests: 0 }
       notify(agent, current.view)
       return status(agent)
     }
@@ -583,6 +585,7 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
       s.userText = blocks.length === 1 && blocks[0]?.type === 'text' ? blocks[0].text : undefined
       if (!s.needsRead) {
         s.goal = fresh.id === s.redirectId ? [s.goal, s.userText].filter(Boolean).join('\n改口：') || undefined : s.userText
+        if (s.auto && fresh.id !== s.redirectId) s.auto = { requests: 0 }
         if (fresh.id !== s.redirectId) { trace(agent, { reset: true }); s.steps = 0; delete s.said }
         delete s.yields
       }
@@ -593,7 +596,7 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
       const apps = names(), { frontmost, order } = desk()
       const visible = [frontmost, ...order].filter((a): a is Front => !!a)
       // Only the explicit, whole-line open shortcut depends on the thinking setting.
-      if (!s.teach && (!modelSelection.reasoningEffort || modelSelection.reasoningEffort === 'off')) {
+      if (!s.teach && (s.auto || !modelSelection.reasoningEffort || modelSelection.reasoningEffort === 'off')) {
         const known = [...catalog(), ...visible.map(a => ({ ...a, aliases: [] }))]
         local = instant(s.userText, name => apps.get(name) ?? knownId(known, name))
       }
@@ -657,6 +660,7 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
       (progress.recent.length >= 5 && new Set(progress.recent).size <= 2))
     if (decision.kind !== 'reject' && progress && progress.since >= (still || web ? 0 : stalled ? 6 : 16) &&
         s.step?.signal === signal && !signal.aborted && !fresh && !s.failure && !s.outcome && !s.reply && !s.teach) {
+      if (stalled && s.auto) s.auto.reason ??= 'stall'
       expLog('notice', { turn, pointing, repeats: progress.repeats, reads: progress.reads, rounds: progress.since, stalled: !!stalled })
       // Stuck or going round: the pet shows it, with no line in the drawer.
       if (stalled) trace(agent, pet(s, 'error'))
@@ -761,6 +765,17 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
     // dsh-llm-retry retries failed requests only, so a stalled first decision
     // is resent here once: everything before the first tool-call or visible
     // text is held back, so dropping that attempt has no visible effect.
+    // Pre-step notices arrive after DSH fixes the selection. Change only the outgoing request.
+    // Adding a block invalidates that message's provider replay indexes, never the stored history.
+    if (s.auto) {
+      const a = s.auto, request = ++a.requests
+      if (request > 10) a.reason ??= 'limit'
+      const effort = a.reason || request === 1 ? 'low' : 'off'
+      expLog('effort', { request, effort, reason: a.reason ?? (request === 1 ? 'first' : 'fast') })
+      options = { ...options, reasoningEffort: brandString<ReasoningEffortId>(effort), signal: AbortSignal.any([step.signal]),
+        messages: effort === 'off' ? options.messages : options.messages.map(m => m.role !== 'assistant' || m.content.some(b => b.type === 'reasoning')
+          ? m : { ...m, source: { ...m.source, replayState: undefined }, content: [{ type: 'reasoning', text: '' }, ...m.content] }) }
+    }
     step.started ??= Date.now()
     const budget = options.reasoningEffort === 'off' ? 18000 : 60000
     const live = () => current === s && s.step === step && !step.signal.aborted
@@ -773,7 +788,7 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
     const remaining = () => Math.max(1, step.started! + budget + (step.generating ? 12000 : 0) - Date.now())
     const decisive = (c: StreamChunk) => c.type === 'tool-call-delta' || c.type === 'finish' ||
       (c.type === 'text-delta' && !!c.text.trim())
-    let source = next()[Symbol.asyncIterator]()
+    let source = (s.auto ? ctx.llm.stream(options) : next())[Symbol.asyncIterator]()
     let retry: AbortController | undefined
     let held: StreamChunk[] = []
     let decided = false, late = false
