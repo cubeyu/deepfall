@@ -70,14 +70,14 @@ Changed your mind midway? Say “Make it Monterey and keep that photo.” Deepfa
 
 ## The panel and the menu
 
-There is one slim panel. It opens next to Bluebell, or at the top center of the screen if you use the minimal bar. The screenshots in this table show the Chinese interface; the English one has the same layout.
+There is one slim panel. It opens next to Bluebell, or at the top center of the screen if you use the minimal bar.
 
 | State | Screenshot | What is happening |
 | --- | --- | --- |
-| **Standby** | <img src="assets/01-panel-idle-standby.png" width="400" alt="Standby panel: whale icon, Deepfall, 点击打字 (click to type) and a microphone on the right"> | Click the panel to type, or the microphone to talk. About 1.5 seconds of silence ends the sentence and starts the task. You can keep going, sentence after sentence. |
-| **Typing** | <img src="assets/02-panel-typing.png" width="400" alt="Typing: the field reads 算一下 19 乘 23 (work out 19 times 23), with send and microphone buttons on the right"> | Press Return or the blue arrow to send, <kbd>⇧</kbd> + Return for a new line, <kbd>Esc</kbd> to leave. |
-| **Hide on hover** | <img src="assets/03-panel-hover-fold.png" width="400" alt="On hover, an × appears at the top left of the panel"> | Move the mouse over the panel and an × appears. Click it, or press the shortcut again, to hide the panel and turn the mic off. **The running task is not affected.** |
-| **Short reply** | <img src="assets/05-panel-reply-bubble.png" width="400" alt="A reply bubble below the panel: 19 乘 23 等于 437 (19 times 23 is 437)"> | The answer opens below the panel in one sentence. If there is nothing to answer, you just see Done for 2 seconds. |
+| **Standby** | <img src="assets/en-panel-standby.png" width="340" alt="The panel on standby: whale icon, Deepfall, “Click to type” and a microphone"> | Click the panel to type, or the microphone to talk. About 1.5 seconds of silence ends the sentence and starts the task. You can keep going, sentence after sentence. |
+| **Typing** | <img src="assets/en-panel-typing.png" width="340" alt="Typing “What's a 20% tip on $64?”, with send and microphone buttons on the right"> | Press Return or the blue arrow to send, <kbd>⇧</kbd> + Return for a new line, <kbd>Esc</kbd> to leave. |
+| **Hide on hover** | <img src="assets/en-panel-hide.png" width="340" alt="With the mouse over the panel, an × appears at the top left"> | Move the mouse over the panel and an × appears. Click it, or press the shortcut again, to hide the panel and turn the mic off. **The running task is not affected.** |
+| **Short reply** | <img src="assets/en-panel-reply.png" width="340" alt="The answer under the panel: 20% of $64 is $12.80, making the total $76.80"> | The answer opens below the panel in one sentence. If there is nothing to answer, you just see Done for 2 seconds. |
 | **Menu** | Click the menu bar icon or right-click Bluebell | Show panel / Hide panel, Quick actions, Guide mode (it points, you click), Stop this task, Continue, Update now (when there is a new version), Switch to the minimal bar / Bring back Bluebell, Settings…, Restart background service and Quit Deepfall. Everything else is in Settings. |
 
 ## More than a wrapper
