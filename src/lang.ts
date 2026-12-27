@@ -107,7 +107,6 @@ const english: Record<string, string> = {
   '会话刚刚变了，换个空白会话重新开一下。': "This conversation can't be picked up. Choose Restart background service from the menu, then try again.",
   '请输入操作要求。': 'Type what you want done.',
   '这个指令我不认识。': "I don't know that command.",
-  '这一步已经过时了，我没有重做。': "That step was out of date, so I didn't do it again.",
   '电脑操作这会儿没起来，稍等再试一下。': "Computer use isn't running right now. Try again in a moment.",
   '还没打开“自动电脑操作”，开一下我才能动手。': 'Automatic computer use is off. Turn it on so I can work.',
   '还没打开「自动电脑操作」，在 DSH 内置插件里开一下我才能动手。': "Automatic computer use is off. Turn it on in DSH's built-in plugins so I can work.",

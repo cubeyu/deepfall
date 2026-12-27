@@ -127,24 +127,8 @@ var dfReadPage = async (win, { from = 0 } = {}) => {
   const text = page.whole.slice(from, from + 5800), next = from + 5800 < page.whole.length
   return inspect(text + (next ? "\n（本次只到第 " + (from + 5800) + " 字，余文用 await dfReadPage(dfWin, { from: " + (from + 5800) + " }) 续读）" : "") + (page.note ? "\n" + page.note : "")), text
 }
-// The tree alone serves the first step when it came back whole and its content
-// (a browser's page, never its shell or the menu bar) shows the request: two of
-// its words beyond the app's own name in text rows, with most leaf rows
-// carrying text, or a focused field to type into and no blank leaf at all.
-// Self-drawn windows (a canvas, an office suite's document area) fail both.
-var dfEnough = (brief, words, appName) => {
-  if (/\n（全树 \d+ 行/.test(brief) || ${incomplete}.test(brief)) return false
-  const rows = brief.split("\n"), menu = rows.findIndex(l => /\bAXMenuBar/.test(l)), field = /\bAX(?:TextField|SearchField|ComboBox|TextArea)\b/
-  const body = rows.slice(Math.max(2, rows.findIndex(l => /\bAXWebArea\b/.test(l)) + 1), menu < 0 ? rows.length : menu)
-  const leaves = body.filter((l, i) => !(body[i + 1]?.search(/\S/) > l.search(/\S/)))
-  const blank = leaves.filter(l => !field.test(l) && (/\bAX(?:Unknown|Image)\b/.test(l) || !/(?: |description=)"[^"]/.test(l))).length
-  const text = body.filter(l => /\bAX(?:StaticText|TextArea|Link|Heading|Cell)\b/.test(l)).join("\n").toLowerCase()
-  return blank * 2 < leaves.length && words.filter(w => !appName.toLowerCase().includes(w.toLowerCase()) && text.includes(w.toLowerCase())).length >= 2 ||
-    !blank && body.some(l => field.test(l) && /\bfocused\b/.test(l))
-}
-// The opening read: target app, its one window and its tree with the request's
-// words; a screenshot the post-execute scan reuses only when the tree is not enough.
-var dfDiscover = async (head, aliases, front, order, words, teach, last) => {
+// The opening read selects only a live process, never an app to start.
+var dfDiscover = async (head, aliases, front, order, words, teach) => {
   const show = a => a.name + " | " + a.id + " | " + a.pid
   inspect("frontmost: " + (front ? show(front) : "未知") + "\nwindowOrder: " + JSON.stringify(order.map(show)))
   const caps = await cua.getCapabilities()
@@ -155,22 +139,16 @@ var dfDiscover = async (head, aliases, front, order, words, teach, last) => {
   const candidates = apps.filter(a => aliases.some(([,id])=>id===a.id) ||
     a.displayName.length > 1 && head.includes(a.displayName.toLowerCase())).map(({id,pid,displayName})=>({id,pid,displayName}))
   inspect({candidates, running:apps.map(({id,pid,displayName})=>displayName + " | " + id + (pid ? " | " + pid : ""))})
-  const named = apps.filter(a => a.pid && (aliases.some(([,id]) => id === a.id) || candidates.some(c => c.id === a.id)))
-  // A follow-up that names no app goes on in the app the last line worked in, while it still runs (#574).
-  const prior = !named.length && !aliases.length && last ? apps.filter(a => a.pid && [a.id, String(a.pid), a.displayName].some(v => v && v.toLowerCase() === last.toLowerCase())) : []
-  // A stopped target or a short alias is not a reason to inspect another
-  // application's document. Let Flash resolve the target from the app list.
-  // Teaching reads the window in front all the same, with that fact beside it: the word may be no app's name here.
+  const named = candidates.filter(a => a.pid)
   const absent = teach && !named.length && aliases.length ? "「" + aliases[0][0] : ""
-  if (!absent && !named.length && !prior.length && (aliases.length || /打开|启动|切换到|进入|\b(?:open|launch|start|switch to)\b/iu.test(head))) return
-  const match = named.length ? (named.length === 1 ? named[0] : undefined) : prior.length ? (prior.length === 1 ? prior[0] : undefined) : front && apps.find(a => a.pid === front.pid)
+  if (teach && !absent && !named.length && /打开|启动|切换到|进入|\b(?:open|launch|start|switch to)\b/iu.test(head)) return
+  const match = named.length === 1 ? named[0] : teach && named.length ? undefined : front && apps.find(a => a.pid === front.pid)
   if (!match || /deepfall/i.test(match.displayName + " " + match.id)) return absent ? inspect(absent + "${closedTail}") : undefined
   const app = await cua.getApp(String(match.pid))
   ${windowTargets}
   if (absent && !windows.length) return inspect(absent + "${closedTail}"), { app }
   if (absent) inspect(absent + "${absentTail}")
-  // getWindows follows the window server's front-to-back order, so with several
-  // document windows the first one carrying an AX window frame is the frontmost.
+  // Prefer the sole document window, otherwise the first with an AX frame.
   const pick = targets.length === 1 ? targets[0] : windows.find(({bounds:b}) =>
     frames.some(f => f && [b.x,b.y,b.width,b.height].every((n,i) => n === f[i])))
   const list = windows.slice(0, 12).map(w => [w.windowId, w.title.slice(0, 100), w.bounds])
@@ -178,14 +156,15 @@ var dfDiscover = async (head, aliases, front, order, words, teach, last) => {
   const win = await app.getWindow(pick.windowId)
   // Teaching only looks: the whole tree with frames, which the host turns into a numbered digest.
   if (teach) return inspect(await win.getAccessibilityTree({ details: true, maxElements: 400 })), { app, win }
-  const brief = await dfFind(win, words, 12000), shot = !dfEnough(brief, words, match.displayName)
-  inspect("dfApp = 应用「" + match.displayName + "」的对象，dfWin = 窗口 " + pick.windowId + " 的对象，均可直接调用。" + (targets.length === 1 ? "" :
-    "dfWin 是该应用最前面的窗口，下面只读了它；若用户原话指的是列表里的别的窗口，用 dfApp.getWindow(id) 切换：" + JSON.stringify(list)), brief)
-  if (shot) try { inspect(await win.getScreenshot()) } catch { /* The tree alone still serves the first step. */ }
-  inspect("现场已就绪：dfApp、dfWin 是可直接调用的应用和窗口对象（不是字符串），上面的编号来自刚读的控件树" + (shot ? "、坐标来自上面这张刚截的图" : "") +
-    "，现在就能用，都在后台送达：按钮 await dfWin.invoke(\"编号\")，标有 valueWritable=true 的字段 await dfWin.setValue(\"编号\", \"文字\")，无法表达时才 await dfWin.click(\"编号\")" + (shot ? " 或 await dfWin.click([x, y])" : "；这个窗口控件树齐全，按编号操作，遇到树里没有的自绘区域再截图") +
+  const brief = await dfFind(win, words, 12000).catch(() => ""), shot = await win.getScreenshot().catch(() => undefined)
+  inspect("dfApp = 应用「" + match.displayName + "」的对象，dfWin = 窗口 " + pick.windowId + " 的对象，均可直接调用。标题「" + pick.title.slice(0, 100) + "」。" + (targets.length === 1 ? "" :
+    "dfWin 是该应用最前面的窗口，下面只读了它；若用户原话指的是列表里的别的窗口，用 dfApp.getWindow(id) 切换：" + JSON.stringify(list)), brief || "控件树不可读。")
+  if (shot) inspect(shot)
+  if (!brief && !shot) return { app, win }
+  inspect("现场已就绪：dfApp、dfWin 是可直接调用的应用和窗口对象（不是字符串）" + (brief ? "，编号来自刚读的控件树" : "") + (shot ? "，坐标来自刚截的图" : "") +
+    "，现在就能用，都在后台送达：按钮 await dfWin.invoke(\"编号\")，标有 valueWritable=true 的字段 await dfWin.setValue(\"编号\", \"文字\")，无法表达时才 await dfWin.click(\"编号\")" + (shot ? " 或 await dfWin.click([x, y])" : "；这次没截到图，按需重读") +
     "。可用助手：dfFind(dfWin, [关键词]) 定位控件；dfMenu(dfApp, \"文件 > 另存为\") 后台触发菜单命令；dfDialog(dfApp, \"/绝对路径/文件名\") 一步填好系统存储或打开面板；" +
-    "dfPasteFile(dfApp, \"/绝对路径\") 把工作目录里的图片或文件贴到已点好的插入位置。下一步直接操作，不要再截图、读树或检查变量。")
+    "dfPasteFile(dfApp, \"/绝对路径\") 把工作目录里的图片或文件贴到已点好的插入位置。现场未变就直接用，不检查变量。")
   return { app, win }
 }
 // Menu-bar direct invoke with fail-closed matching, after Cua Driver invoke_menu and Peekaboo MenuService (MIT).
@@ -412,7 +391,7 @@ export type Front = { name: string, id: string, pid: number }
 
 // The request's first clause, and the installed apps it names by any name the panel read.
 const headOf = (text: string) => text.split(/[，,。；;\n]/u, 1)[0].slice(0, 120).toLowerCase()
-export const named = (text: string, names: ReadonlyMap<string, string>) => {
+const named = (text: string, names: ReadonlyMap<string, string>) => {
   const head = headOf(text)
   return [...names].filter(([name]) => name.length > 1 && head.includes(name.toLowerCase()))
 }
@@ -420,15 +399,14 @@ export const named = (text: string, names: ReadonlyMap<string, string>) => {
 // Hints only. A name in the request never grants access or chooses a window.
 // One running app the request names is read first, otherwise the front app;
 // the caller has already removed blocked apps from the front candidates.
-// last: the app the session's last line worked in (its pid, id or name), read when the line names no app.
-export function discover(text: string, names: ReadonlyMap<string, string>, front?: Front, order: Front[] = [], teach = false, last?: string) {
+export function discover(text: string, names: ReadonlyMap<string, string>, front?: Front, order: Front[] = [], teach = false) {
   const head = headOf(text), aliases = named(text, names)
   // Generic words from the request: quoted text, codes such as order numbers, short phrases.
   const words = [...new Set([...text.matchAll(/[“"「『‘]([^”"」』’]{1,40})[”"」』’]/gu)].map(m => m[1])
     .concat(text.match(/[A-Za-z0-9][\w.-]{2,}/g) ?? [], text.split(/[\s，,。；;：:、！!？?“”"「」『』‘’'（）()]+|的|和|与|把|将|并|再|然后/u)
       .filter(w => w && w.length >= 2 && w.length <= 6)))].slice(0, 8)
   return String.raw`
-var dfFound = typeof dfDiscover === "function" ? await dfDiscover(${JSON.stringify(head)},${JSON.stringify(aliases)},${JSON.stringify(front ?? null)},${JSON.stringify(order)},${JSON.stringify(words)}${teach ? ',true' : last ? ',false,' + JSON.stringify(last) : ''}) : undefined
+var dfFound = typeof dfDiscover === "function" ? await dfDiscover(${JSON.stringify(head)},${JSON.stringify(aliases)},${JSON.stringify(front ?? null)},${JSON.stringify(order)},${JSON.stringify(words)}${teach ? ',true' : ''}) : undefined
 var dfApp = dfFound?.app, dfWin = dfFound?.win, dfTree = undefined
 `
 }

@@ -33,8 +33,6 @@ export type Vendor = {
   voice: { by: string, model?: string, path?: string }
   // Where the user tops up.
   pay: string
-  // What pi-ai must keep with a tool call this package wrote itself (a teaching session's first look), so the next request may carry it.
-  replay?: { response: object, blocks: object[] }
   // What DSH cannot know of a route its own catalogue does not have.
   profile?: Parameters<PiAiProviderRegistration['replace']>[0]
 }
@@ -56,9 +54,6 @@ const own: readonly Vendor[] = [
   // 3,600 images and, for data sent inline, 100 MB a request.
   { id: 'gemini', name: 'Gemini Helium', short: 'Gemini', brand: 'Gemini', company: 'Google', model: 'gemini-helium', search: false,
     voice: { by: 'gemini', model: 'gemini-transcribe-1', path: '/interactions' }, pay: 'Google AI Studio（aistudio.google.com/billing）',
-    // Google refuses a call without its signature; this is its documented mark for one the model did not write.
-    replay: { response: { kind: 'pi-ai', version: 2, api: 'google-generative-ai', provider: 'google', model: 'gemini-helium', stopReason: 'toolUse' },
-      blocks: [{ type: 'tool-call', thoughtSignature: 'skip_thought_signature_validator' }] },
     levels: { low: 'low', medium: 'medium', high: 'high' }, images: { hold: 20, keep: 4, max: 26, bytes: 16 << 20 },
     routes: [{ provider: 'google', url: 'https://generativelanguage.googleapis.com/v1beta', key: 'DEEPFALL_GEMINI_API_KEY' }] },
   // The membership line takes 2 MB a request with everything in it: a third stays free for the text and the tools.

@@ -266,24 +266,17 @@ test('#574 explicit open: dfOpen brings the app forward itself, once, whether it
   Object.defineProperty(process, 'platform', { value: real })
 })
 
-test('#574 warm follow-up: a line naming no app reads the last line\'s app, never a stopped app it names', async () => {
+test('#574 follow-up: read the front window when no running target is named, never start a stopped app', async () => {
   const { discover } = await load('desktop', 'darwin')
   const names = new Map([['照片', 'com.apple.Photos'], ['计算器', 'com.apple.calculator']])
-  const front = { name: '访达', id: 'com.apple.finder', pid: 1 }
-  const warm = await helperRun('darwin', discover('切换到个人收藏', names, front, [], false, 'com.apple.Photos'), { running: ['com.apple.Photos'] })
-  assert.ok(warm.log.includes('getApp:116'), warm.log.join(' '))
-  assert.match(warm.out, /dfApp = 应用「Photos」的对象/)
-  // The same line in a fresh session (no last app) leaves the target to Flash, as before.
-  const cold = await helperRun('darwin', discover('切换到个人收藏', names, front, []), { running: ['com.apple.Photos'] })
-  assert.ok(!cold.log.some(l => l.startsWith('getApp')))
-  // The last app has quit: nothing is read.
-  const quit = await helperRun('darwin', discover('切换到个人收藏', names, front, [], false, 'com.apple.Photos'))
+  const front = { name: '照片', id: 'com.apple.Photos', pid: 116 }
+  for (const text of ['切换到个人收藏', '打开计算器算一下']) {
+    const read = await helperRun('darwin', discover(text, names, front), { running: ['com.apple.Photos'] })
+    assert.deepEqual(read.log, ['listApps', 'getApp:116'])
+    assert.match(read.out, /dfApp = 应用「Photos」的对象/)
+  }
+  const quit = await helperRun('darwin', discover('切换到个人收藏', names, front))
   assert.ok(!quit.log.some(l => l.startsWith('getApp')))
-  // A named app that is not running is still not a reason to read the last one.
-  const named = await helperRun('darwin', discover('打开计算器算一下', names, front, [], false, 'com.apple.Photos'), { running: ['com.apple.Photos'] })
-  assert.ok(!named.log.some(l => l.startsWith('getApp')))
-  // First lines generate the same program as before.
-  assert.doesNotMatch(discover('切换到个人收藏', names, front, []), /,false,/)
   Object.defineProperty(process, 'platform', { value: real })
 })
 
@@ -291,10 +284,12 @@ test('#574 warm follow-up: a line naming no app reads the last line\'s app, neve
 async function session(platform, { blocked = () => undefined, effort = 'off', teach = false } = {}) {
   const { installControl } = await load('control', platform)
   const on = {}
-  const fctx = { on: (n, f) => { (on[n] ??= []).push(f) }, get: n => n === 'cuaPrograms' ? {} : undefined, tools: { get: () => ({}), guard() {} },
+  let code
+  const fctx = { on: (n, f) => { (on[n] ??= []).push(f) }, get: n => n === 'cuaPrograms' ? {} : undefined, tools: { get: () => ({}), guard() {},
+    async execute({ calls }) { code = JSON.parse(calls[0].arguments).code; return { results: [] } } },
     effect() {}, emit() {}, logger: { warn() {}, info() {} } }
   const sel = { provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: effort }
-  const agent = { status: 'idle', inbox: { nextTurn: [], nextStep: [] }, model: { current: () => sel }, session: { id: 's1' }, followup() {}, cancel() {} }
+  const agent = { status: 'idle', inbox: { nextTurn: [], nextStep: [] }, model: { current: () => sel }, session: { id: 's1', readEvents: async () => [], surface: { nodes: [] } }, followup() {}, cancel() {} }
   const names = new Map([['照片', 'com.apple.Photos'], ['备忘录', 'com.apple.Notes']])
   const known = [{ id: 'com.apple.Photos', name: '照片', aliases: [] }, { id: 'com.apple.Notes', name: '备忘录', aliases: [] }]
   const bl = { blocked, record() {}, check: () => undefined, selector: () => undefined }
@@ -309,12 +304,9 @@ async function session(platform, { blocked = () => undefined, effort = 'off', te
     step = { toolStep, signal }
     for (const f of on['system-prompt/assemble']) f({}, { agent, toolStep, signal }, () => {})
     messages.push({ id: 'm' + ++n, source: { kind: 'user' }, content: [{ type: 'text', text }] })
-    await on['agent/pre-step'][0]({ agent, signal, messages, turn: n, step: 1, modelSelection: sel }, async () => ({ kind: 'reject' }))
-    const view = ctl.status(agent)
-    let code
-    if (view.detail !== 'Flash 正在处理当前指令。') for await (const c of on['llm/stream'][0]({ sessionId: 's1', signal, ...sel, messages: [] }, () => [][Symbol.iterator]()))
-      if (c.type === 'tool-call-delta') code = JSON.parse(c.argumentsDelta).code
-    return { detail: view.detail, code }
+    code = undefined
+    await on['agent/pre-step'][0]({ agent, signal, messages, turn: n, step: 1, modelSelection: sel }, async () => ({ kind: 'enter', messages }))
+    return { detail: ctl.status(agent).detail, code }
   }
   // One program's cua operations as DSH reports them.
   const ops = (...list) => {
@@ -335,7 +327,7 @@ async function session(platform, { blocked = () => undefined, effort = 'off', te
 }
 const opened = [['getApp', { selector: 'com.apple.Photos' }, { appHandle: 'h1', bundleId: 'com.apple.Photos', name: '照片', running: true }], ['activate', { appHandle: 'h1' }, { dispatched: true }]]
 
-test('#574 later lines: the open shortcut and the warm read of the last app, Mac; Windows keeps the warm target', async () => {
+test('#574 later lines: the open shortcut and the read of the front app, Mac; Windows keeps the warm target', async () => {
   const mac = await session('darwin')
   const first = await mac.line('打开照片')
   assert.equal(first.detail, '本机正在处理明确指令。')
@@ -344,15 +336,15 @@ test('#574 later lines: the open shortcut and the warm read of the last app, Mac
   assert.equal(mac.ctl.status(mac.agent).target, 'com.apple.Photos')
   const second = await mac.line('切换到个人收藏')
   assert.equal(second.detail, '正在读取目标窗口。')
-  assert.match(second.code, /dfDiscover\("切换到个人收藏",\[\],.*,false,"com\.apple\.Photos"\)/)
+  assert.match(second.code, /dfDiscover\("切换到个人收藏",\[\],\{"name":"照片"/)
   mac.end()
   const third = await mac.line('打开备忘录')
   assert.equal(third.detail, '本机正在处理明确指令。')
   assert.match(third.code, /dfOpen\("com\.apple\.Notes"\)/)
-  // The last app quits: the next short line goes to Flash as in a fresh session.
+  // The last app quits: the next short line still gets a preview.
   mac.ops(['listApps', {}, [{ id: 'com.apple.Notes', name: '备忘录', isRunning: true, pid: 9 }]]); mac.end()
   assert.equal(mac.ctl.status(mac.agent).target, undefined)
-  assert.equal((await mac.line('切换到个人收藏')).detail, 'Flash 正在处理当前指令。')
+  assert.equal((await mac.line('切换到个人收藏')).detail, '正在读取目标窗口。')
   // A new conversation starts with no warm target.
   for (const f of mac.on['agent/disposed']) f({ agent: mac.agent })
   await mac.ctl.command(mac.agent, 'start')
@@ -430,15 +422,15 @@ test('#586 never started: a question, a denial, a choice, a blocked app, thinkin
     assert.doesNotMatch(r.code, startArg, text)
     mac.end()
   }
-  // Two apps named: no sole app, so a short line still goes to Flash.
-  assert.equal((await mac.line('照片和备忘录')).detail, 'Flash 正在处理当前指令。')
+  // Two names still take the same read-only path.
+  assert.equal((await mac.line('照片和备忘录')).detail, '正在读取目标窗口。')
   mac.end()
   const blocked = await session('darwin', { blocked: app => app.id === 'com.apple.Notes' ? { name: '备忘录', id: 'com.apple.Notes' } : undefined })
   const b = await blocked.line('备忘录记一下买牛奶')
   assert.match(b.code, /dfDiscover\(/)
   assert.doesNotMatch(b.code, startArg)
   const thinking = await session('darwin', { effort: 'high' })
-  assert.equal((await thinking.line('备忘录记一下买牛奶')).detail, 'Flash 正在处理当前指令。')
+  assert.equal((await thinking.line('备忘录记一下买牛奶')).detail, '正在读取目标窗口。')
   const teach = await session('darwin', { teach: true })
   const t = await teach.line('备忘录记一下买牛奶')
   assert.match(t.code, /,true\) : undefined/)
