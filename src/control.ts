@@ -5,7 +5,7 @@ import { statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { setTimeout as wait } from 'node:timers/promises'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { ContentBlock, ImageBlock, LlmFailure, ReasoningEffortId, StreamChunk, ToolCallId } from '@deepseek-ai/dsh-llm/types'
+import type { ContentBlock, ImageBlock, LlmFailure, ReasoningEffortId, RequestMessage, StreamChunk, ToolCallId } from '@deepseek-ai/dsh-llm/types'
 import type {} from '@deepseek-ai/dsh-llm-retry'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import type {} from '@deepseek-ai/dsh-cua'
@@ -738,6 +738,10 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
       ? join(complaint(vendor, { fault, wait }), tr('这次先停在这儿。')) : tr('这次没做完，中途出了岔子。你看下做到哪了，再让我接着来。')
   }
 
+  // Adding a block invalidates that message's provider replay indexes, never the stored history.
+  const withThinking = (messages: RequestMessage[]): RequestMessage[] => messages.map(m =>
+    m.role !== 'assistant' || m.content.some(b => b.type === 'reasoning') ? m :
+      { ...m, source: { ...m.source, replayState: undefined }, content: [{ type: 'reasoning', text: '' }, ...m.content] })
   // Use the native stream routing point. Only this turn's exact session and
   // abort signal may consume a local decision. The normal agent loop owns
   // history, application approval, each child dispatch, and cancellation.
@@ -746,7 +750,7 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
     if (s && options.purpose === 'compaction' && options.sessionId === s.agent.session.id) {
       const last = options.messages.at(-1)
       return yield* last?.role === 'user' && !(last.content[0]?.type === 'text' && last.content[0].text === brief)
-        ? ctx.llm.stream({ ...options, messages: [...options.messages.slice(0, -1), { role: 'user', content: [{ type: 'text', text: brief }] }] })
+        ? ctx.llm.stream({ ...options, messages: [...(s.auto ? withThinking(options.messages) : options.messages).slice(0, -1), { role: 'user', content: [{ type: 'text', text: brief }] }] })
         : next()
     }
     if (!s || !step || options.sessionId !== s.agent.session.id || options.signal !== step.signal ||
@@ -766,15 +770,13 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
     // is resent here once: everything before the first tool-call or visible
     // text is held back, so dropping that attempt has no visible effect.
     // Pre-step notices arrive after DSH fixes the selection. Change only the outgoing request.
-    // Adding a block invalidates that message's provider replay indexes, never the stored history.
     if (s.auto) {
       const a = s.auto, request = ++a.requests
       if (request > 10) a.reason ??= 'limit'
       const effort = a.reason || request === 1 ? 'low' : 'off'
       expLog('effort', { request, effort, reason: a.reason ?? (request === 1 ? 'first' : 'fast') })
       options = { ...options, reasoningEffort: brandString<ReasoningEffortId>(effort), signal: AbortSignal.any([step.signal]),
-        messages: effort === 'off' ? options.messages : options.messages.map(m => m.role !== 'assistant' || m.content.some(b => b.type === 'reasoning')
-          ? m : { ...m, source: { ...m.source, replayState: undefined }, content: [{ type: 'reasoning', text: '' }, ...m.content] }) }
+        messages: effort === 'off' ? options.messages : withThinking(options.messages) }
     }
     step.started ??= Date.now()
     const budget = options.reasoningEffort === 'off' ? 18000 : 60000
