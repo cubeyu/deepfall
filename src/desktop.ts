@@ -381,7 +381,8 @@ var dfOpen = async (query, path, quiet) => {
     const none = tree && !seen(ws) && !/\bAXWindow\b/.test(tree) && !ws.some(w => w.onCurrentSpace === false)
     if (!stray && !none && !seen(ws)) await app.show().catch(past)
     // Asked even when it cannot succeed: it waits until the user's keyboard is quiet, and a hidden app is back with its windows.
-    await app.activate().catch(past)
+    // Windows may refuse the front to a window that is only just back: asked once more, a moment later.
+    await app.activate()${win ? '.catch(() => new Promise(r => setTimeout(r, 500)).then(() => app.activate()))' : ''}.catch(past)
     if (stray || none && !seen(await app.getWindows())) await open()
   }
   let wins = [], win, sig
