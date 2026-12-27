@@ -27,6 +27,12 @@
   <a href="README.md"><strong>简体中文</strong></a>　·　<a href="#install">Install</a>　·　<a href="#permissions-and-privacy">Privacy</a>　·　<a href="#faq">FAQ</a>　·　<a href="CHANGELOG.en.md">Changelog</a>　·　<a href="https://github.com/kingcharleslzy-ai/deepfall/issues/new">Feedback</a>
 </p>
 
+<p align="center">
+  <img src="assets/en-hero.gif" width="720" alt="Screen recording: Deepfall gets one request, sets two filters on an apartment listings page, sorts it by rent, then types the three cheapest into a new TextEdit document">
+  <br>
+  <sub>“Find 2-bedrooms under $2,500, cheapest first. Put the top three in a new TextEdit document.”<br>One request, two apps. Real recording, sped up 5×; the listings are made up.</sub>
+</p>
+
 - **It does the clicking and typing for you.** Ask in one sentence. Deepfall works in Chrome, Word, Finder and your other desktop apps, then checks the result. With an optional add-on it also edits Word, Excel and PowerPoint files directly, and reads, merges and creates PDFs.
 - **You see every step.** The panel shows what it is doing right now, with the step number and the time. Click the small arrow to watch the code it writes.
 - **You can stop it or change your mind at any time.** Say one more sentence and it carries on with the change. Say “stop” or click **Stop** and it stops. You can keep using other apps while it works, and it lets go the moment you click or type in the one it is using.
@@ -34,12 +40,6 @@
 - **Careful with your data.** Screenshots and instructions go only to the company whose model you picked, voice recordings to the one that recognizes them; with an invite code they pass through Deepfall's relay first. Your key stays in the Mac keychain or Windows Credential Manager. Apps on your block list are off limits.
 - **Mac and Windows, English and Chinese.** Double-click to install, with no terminal and no administrator rights. In English, Deepfall answers in the language you speak to it.
 - **Bluebell the desktop pet, or a minimal bar.** Bluebell is an original character who lives on your desktop. She changes pose with each step, sends flowers flying when you rub her head, plays peekaboo at the screen edge and falls asleep after 3 quiet minutes. Prefer something quieter? Right-click her and switch to the minimal bar.
-
-<p align="center">
-  <img src="assets/en-hero.gif" width="720" alt="Screen recording: Deepfall gets one request, sets two filters on an apartment listings page, sorts it by rent, then types the three cheapest into a new TextEdit document">
-  <br>
-  <sub>“Find 2-bedrooms under $2,500, cheapest first. Put the top three in a new TextEdit document.”<br>One request, two apps. Real recording, sped up 5×; the listings are made up.</sub>
-</p>
 
 ## What it can actually do
 
@@ -57,6 +57,8 @@ Changed your mind midway? Say “Make it Monterey and keep that photo.” Deepfa
 
 <p align="center">
   <img src="assets/en-working.png" width="100%" alt="Deepfall at work: the bar at the top of the screen shows the current step and a red Stop button while Safari looks something up on Wikipedia by itself">
+  <br>
+  <sub>Page on screen: <a href="https://en.wikipedia.org/wiki/Half_Dome">Half Dome</a> on Wikipedia, CC BY-SA 4.0. Photo: Thomas Wolf, www.foto-tw.de, <a href="https://creativecommons.org/licenses/by-sa/3.0">CC BY-SA 3.0</a>.</sub>
 </p>
 
 **Latest: 0.23.0.** You can pick the model now: DeepSeek, GPT, Gemini or Kimi, with your own key. Pick DeepSeek to spend less or GPT to go faster; we have not yet run a whole task on Kimi with a real key. Deepfall speaks English too, and a new install follows your system language. With an invite code, you can try GPT 6.2 Sol without a key, except where OpenAI isn't available. Deepfall also says which company refused and what to do when a key is wrong, an allowance is used up or the network is down. Windows can set the thinking level too, and on the Mac an empty input box no longer holds back an update. [Full changelog →](CHANGELOG.en.md)
