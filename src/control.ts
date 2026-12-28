@@ -328,10 +328,9 @@ ${win ? String.raw`    const fresh = wins.filter(w => known && !known.includes(w
       await swap(all)
       ;[focus, d] = JSON.parse(await look().catch(async e => { if (await swap(await app.getWindows())) return look(); throw e }))
     } catch (e) { if (!fresh.length) throw e }
-    const active = wins.find(w => w.windowId === focus && w.windowId !== windowId)
-    added = fresh.length > 1 && !fresh.includes(active)
-      ? fresh.map(w => "新窗口 " + w.windowId + "「" + w.title.slice(0, 60) + "」").join("\n")
-      : active ?? fresh[0]
+    added = fresh.length > 1 ? fresh.find(w => w.windowId === focus) : fresh[0]
+    if (!added && fresh.length)
+      added = fresh.map(w => "新窗口 " + w.windowId + "「" + w.title.slice(0, 60) + "」").join("\n")
     if (added || failed) return true` : String.raw`    added = known && wins.find(w => !known.includes(w.windowId) && w.windowId !== windowId && w.bounds.width >= 160 && w.bounds.height >= 120)
     await swap(all)
     if (added || failed) return true
@@ -341,7 +340,7 @@ ${win ? String.raw`    const fresh = wins.filter(w => known && !known.includes(w
     if (!quiet) { moves++; diff = d }
     return i > 0 && quiet && !(bare && !moves && !closed)
   }, cap).finally(back)
-${win ? '  if (typeof added === "string") return inspect(added)\n' : ''}  if (added) try { return inspect(${win ? '(known?.includes(added.windowId) ? "焦点窗口 " : "新窗口 ")' : '"新窗口 "'} + added.windowId + "「" + added.title.slice(0, 60) + "」：\n" + await dfFind(await app.getWindow(added.windowId), [], limit)) } catch {}
+${win ? '  if (typeof added === "string") return inspect(added)\n' : ''}  if (added) try { return inspect("新窗口 " + added.windowId + "「" + added.title.slice(0, 60) + "」：\n" + await dfFind(await app.getWindow(added.windowId), [], limit)) } catch {}
   if (!failed) {
     if (pixel && windowId && (pixel > 1 || !moves)) try { const shot = await (bare && !closed ? await app.getWindow(windowId) : target).getScreenshot(); inspect(note); return say(shot) } catch {}
     if (!moves && !closed) return inspect(read ? "程序读取之后画面没有再变化。" : "画面未变化：动作后控件树与动作前相同。")
