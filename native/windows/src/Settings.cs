@@ -516,11 +516,10 @@ namespace Deepfall
         // is still being prepared: the plugin carries the list of packages, and the two would download at once.
         static string OfficePython => System.IO.Path.Combine(Runtime.Office, "python.exe");
         static DateTime nextOffice;
-        static bool automatic;
         public static async Task Office(PanelWindow panel, bool auto)
         {
             if (auto && (officeStop != null || DateTime.UtcNow < nextOffice || Environment.GetEnvironmentVariable("DEEPFALL_OFFICE_PYTHON") != null)) return;
-            if (officeStop != null) { if (automatic) panel.SkipOffice = true; officeStop.Cancel(); return; }
+            if (officeStop != null) { panel.SkipOffice = true; officeStop.Cancel(); return; }
             var installed = System.IO.File.Exists(OfficePython);
             if (!auto) panel.SkipOffice = installed;
             else if (installed) { nextOffice = DateTime.MaxValue; return; }
@@ -533,7 +532,6 @@ namespace Deepfall
             }
             var list = System.IO.Path.Combine(Paths.Home, "profiles", "deepfall", "node_modules", Modules.Plugin, "src", "office.txt");
             if (panel.Prep != null || !System.IO.File.Exists(list)) { if (!auto) panel.Tell($"后台还在准备运行环境，等它准备好再装办公扩展。"); return; }
-            automatic = auto;
             var stop = officeStop = new System.Threading.CancellationTokenSource();
             officeLine = $"安装中：选下载来源…";
             panel.OfficeChanged();

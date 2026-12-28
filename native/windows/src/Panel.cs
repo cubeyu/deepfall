@@ -211,7 +211,7 @@ namespace Deepfall
                 if (Updates.Pending && !Working && !IsVisible) Updates.Apply(host);
                 else if (Prep != null) return;
                 else if (OfficePending && Settled && !CanStop && !submitted && voice == null && pending == null
-                         && input.Text.Length == 0 && !IsActive && trying.done?.Task.IsCompleted != false)
+                         && input.Text.Length == 0 && !IsActive && !reply.IsVisible && trying.done?.Task.IsCompleted != false)
                 {
                     RestartHost(null, silent: true);
                 }

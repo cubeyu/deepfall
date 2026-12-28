@@ -176,16 +176,16 @@ final class Settings: NSObject, ObservableObject, NSWindowDelegate {
     private func retryOffice() {
         officeRetry = Timer.scheduledTimer(withTimeInterval: 1800, repeats: false) { [weak self] _ in self?.autoOffice() }
     }
-    func settleOffice() {
+    func settleOffice(quiet: Bool = false) {
         guard officePending, officeJob == nil, restarting == nil, app.free, !app.busy, !app.holding,
-              !app.panel.editing, app.voice == nil, !app.awaitingPermission, !automatic || !window.isVisible else { return }
+              !app.panel.editing, app.voice == nil, !app.awaitingPermission, !automatic || quiet && !window.isVisible else { return }
         officePending = false
         setup.keepAccount = true
         if automatic { restart(nil, saying: "") } else { restart(window.isVisible ? pane : nil) }
     }
     func office(_ verb: String, reopen: Pane? = .experience) {
         if verb == "cancel" {
-            if automatic { UserDefaults.standard.set(true, forKey: "office.skip") }
+            UserDefaults.standard.set(true, forKey: "office.skip")
             if let job = officeJob, job.isRunning { job.terminate() }
             return
         }
@@ -217,8 +217,10 @@ final class Settings: NSObject, ObservableObject, NSWindowDelegate {
                 self.officeSize()
                 self.officeNote = p.terminationStatus == 0 ? "" : last.isEmpty ? tr("没装好，请重试。") : last
                 // Installed or removed: the host picks the change up at its next start.
-                if p.terminationStatus == 0 { self.officePending = true; self.app.render() }
-                else if verb == "install" { self.retryOffice() }
+                if p.terminationStatus == 0 {
+                    self.officePending = true
+                    if self.automatic { self.app.render() } else { self.settleOffice() }
+                } else if verb == "install" { self.retryOffice() }
             }
         }
         officeNote = verb == "install" ? tr("安装中：选下载来源") : tr("正在卸载")
