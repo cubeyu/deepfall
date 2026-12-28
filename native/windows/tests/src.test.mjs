@@ -391,7 +391,7 @@ test('#586 the opening read can inspect a running app but never starts a stopped
   const warm = await helperRun('darwin', discover('计算器算 3 加 5', names, front, []), { running: ['com.apple.calculator'] })
   assert.deepEqual(warm.log.filter(l => /^(getApp|activate)/.test(l)), ['getApp:120'])
   assert.match(warm.out, /dfApp = 应用「calculator」的对象，dfWin = 窗口 w1 的对象/)
-  assert.match(warm.out, /现场已就绪/)
+  assert.match(warm.out, /要操作这个窗口时/)
   assert.doesNotMatch(warm.out, /已打开「/)
   // Leave stopped apps to the model, even with a single match.
   for (const code of [discover('计算器算 3 加 5', names, front, []), discover('计算器和照片', names, front, [])]) {
