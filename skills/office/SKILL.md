@@ -13,4 +13,4 @@ description: Create, read, edit, and validate Word, PowerPoint, and Excel files;
 - Excel: openpyxl writes formulas without calculated values; use `document_recalculate` when results must show. Writing a pandas DataFrame over an existing workbook drops its other sheets, formulas, and formatting.
 - Deliver once: when you create or rewrite a document, deck, or workbook with a script, save it, then check it with `document_render` at most once. If that render shows text cut off or overlapping, fix just that in the file and do not render again; otherwise the file is final. Then open it once with `dfOpen("App", "/absolute/path")`. Do not tweak the layout further, re-render, or check it in the app and overwrite it from the command line; `dfOpen` on a file the app already shows reloads it from disk.
 
-Keep the original file unless the user asks to replace it.
+When asked to edit an existing file, edit it in place unless the user asks to save it elsewhere or make a copy.
