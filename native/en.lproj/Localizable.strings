@@ -437,7 +437,7 @@
 "安装中：选下载来源" = "Installing: finding the fastest download";
 "正在卸载" = "Removing it";
 "没装好，请重试。" = "That didn't install. Try again.";
-"装好后，你点名的 Word、表格和演示文稿可以直接在文件里批量修改，一次改完更准。下载约 40 MB，占用约 120 MB，只放在它自己的文件夹里，不碰系统 Python，随时可卸载；装好或卸载后自动重启后台生效。" = "Name a Word, Excel, or PowerPoint file, and Deepfall makes all the changes right in the file in one go. It's about a 40 MB download and takes about 120 MB, in its own folder, away from the system Python. You can remove it any time. Adding or removing it restarts Deepfall.";
+"装好后，你点名的 Word、表格和演示文稿可以直接在文件里批量修改，一次改完更准。下载约 40 MB，占用约 120 MB，只放在它自己的文件夹里，不碰系统 Python，随时可卸载。自动装好后，新对话就能用。" = "Name a Word, Excel, or PowerPoint file, and Deepfall makes all the changes right in the file in one go. It's about a 40 MB download and takes about 120 MB, in its own folder, away from the system Python. You can remove it any time. Once installed automatically, it’s available in new conversations.";
 "版本" = "Version";
 "未知" = "unknown";
 "后台插件版本（{版本}）与小窗不一致，请退出后重新打开 Deepfall 完成升级" = "The background service is still on {版本}. Quit Deepfall and open it again to finish updating";

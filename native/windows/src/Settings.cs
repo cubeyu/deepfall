@@ -512,8 +512,7 @@ namespace Deepfall
             Refresh();
         }
 
-        // Install, cancel or remove; either way the host restarts to take the extension up or drop it. Not while the engine
-        // is still being prepared: the plugin carries the list of packages, and the two would download at once.
+        // Wait for the plugin: it carries the package list. New sessions pick up automatic installs.
         static string OfficePython => System.IO.Path.Combine(Runtime.Office, "python.exe");
         static DateTime nextOffice;
         public static async Task Office(PanelWindow panel, bool auto)
@@ -535,9 +534,10 @@ namespace Deepfall
             var stop = officeStop = new System.Threading.CancellationTokenSource();
             officeLine = $"安装中：选下载来源…";
             panel.OfficeChanged();
-            try { await Task.Run(() => Runtime.InstallOffice(list, t => officeLine = t, stop.Token)); officeLine = null; panel.OfficePending = true; }
-            catch (Exception e) { nextOffice = DateTime.UtcNow.AddMinutes(30); officeLine = stop.IsCancellationRequested ? $"已取消。" : (FormattableString)$"没装好：{Refusal.Of(e)}。日志：{Paths.Log}"; }
+            try { await Task.Run(() => Runtime.InstallOffice(list, t => officeLine = t, stop.Token)); officeLine = null; }
+            catch (Exception e) { nextOffice = DateTime.UtcNow.AddMinutes(30); officeLine = stop.IsCancellationRequested ? $"已取消。" : (FormattableString)$"没装好：{Refusal.Of(e)}。日志：{Paths.Log}"; return; }
             finally { officeStop = null; stop.Dispose(); panel.OfficeChanged(); }
+            if (!auto && panel.CanRestartOffice) { panel.Tell($"办公文档直编装好了，后台正在重启生效。"); panel.RestartHost(); }
         }
         public void OfficeState()
         {

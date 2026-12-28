@@ -1807,9 +1807,6 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         // With the pet on screen, a bar that has just run out of things to show goes away and the pet stays alone.
         let empty = !panel.editing && input.string.isEmpty && voice == nil && !awaitingPermission && pending == nil && queue.isEmpty && !working && !submitted
             && phase != "paused" && !showReply && !finished && card == nil && !guide.shown && notice.isEmpty && recorder == nil && memoSaving == nil
-        if settings.officePending, free, !busy, !holding {
-            DispatchQueue.main.async { [weak self] in self?.settings.settleOffice(quiet: empty && OnboardingFlow.done) }
-        }
         if mascot != nil, empty, !wasEmpty { hidden = true }
         wasEmpty = empty
         mascot?.hold(!hidden)

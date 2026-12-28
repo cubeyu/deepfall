@@ -42,8 +42,7 @@ const stopping = (text?: string) => stopPhrase.test((text ?? '').normalize('NFKC
 type Action = 'submit' | 'start' | 'stop' | 'pause' | 'redirect' | 'resume' | 'disable'
 type Input = { action: Action; text?: string; at?: number; only?: boolean }
 
-// The optional office extension Settings installs (bin/deepfall office, Runtime.cs): its own Python with python-docx,
-// openpyxl, python-pptx and lxml. Without it nothing is registered and the rules keep the interface route.
+// Settings installs a private Python (bin/deepfall office, Runtime.cs).
 const officeHome = process.env.DEEPFALL_OFFICE_VENV || (win ? join(process.env.LOCALAPPDATA || '.', 'Deepfall', 'office-venv') : join(homedir(), '.local/share/deepfall/office-venv'))
 const officePython = process.env.DEEPFALL_OFFICE_PYTHON || join(officeHome, win ? 'python.exe' : 'bin/python')
 // dfoffice.py ships in src; at run time this file is lib/index.js.
@@ -285,26 +284,36 @@ export function apply(ctx: Context) {
     return { enabled: true as const, accessibility: result.accessibility, screenRecording: result.screenRecording }
   }
 
-  const office = existsSync(officePython)
-  if (!win) {
-    process.env.LC_CTYPE ??= 'UTF-8'
-    if (office) process.env.PATH = [dirname(officePython), process.env.PATH].filter(Boolean).join(':')
+  // Freeze rules and shell variables for the whole conversation, including follow-ups.
+  if (!win) process.env.LC_CTYPE ??= 'UTF-8'
+  const { PATH, PYTHONDONTWRITEBYTECODE } = process.env
+  function setEnv(key: string, value?: string) {
+    if (value === undefined) delete process.env[key]
+    else process.env[key] = value
   }
-  const noPython = !win && !office && process.env.DEVELOPER_DIR === '/Library/Developer/CommandLineTools' &&
-    !existsSync(join(process.env.DEVELOPER_DIR, 'usr/bin/python3')) && !process.env.PATH?.split(':').some(d => d !== '/usr/bin' && existsSync(join(d, 'python3')))
-  const rules = guidance(office, noPython)
+  let office: boolean | undefined, rules: string, registered = false
+  function refreshOffice(installed = existsSync(officePython)) {
+    if (office === installed) return
+    office = installed
+    if (!win) setEnv('PATH', office ? [dirname(officePython), PATH].filter(Boolean).join(':') : PATH)
+    setEnv('PYTHONDONTWRITEBYTECODE', office ? '1' : PYTHONDONTWRITEBYTECODE)
+    const noPython = !win && !office && process.env.DEVELOPER_DIR === '/Library/Developer/CommandLineTools' &&
+      !existsSync(join(process.env.DEVELOPER_DIR, 'usr/bin/python3')) && !PATH?.split(':').some(d => d !== '/usr/bin' && existsSync(join(d, 'python3')))
+    rules = guidance(office, noPython)
+    if (!office || registered) return
+    registered = true
+    ctx.inject(['shellEnv'], scope => void scope.shellEnv.register({
+      name: 'deepfall-office', variables: { DSH_OFFICE_PYTHON: { description: 'Python with python-docx, openpyxl, python-pptx and lxml for editing office files' },
+        DSH_OFFICE_LIB: { description: 'Folder with dfoffice.py helpers' } },
+      resolve: () => office ? { DSH_OFFICE_PYTHON: officePython, DSH_OFFICE_LIB: officeLib } : {},
+    }))
+  }
+  refreshOffice()
   const told = (text: string) => tongue() === 'en' ? spoken.reduce((all, [zh, en]) => all.replace(zh, en), text) : text
   ctx.systemPrompt.section({
     name: 'flash-control:desktop', order: ctx.systemPrompt.getSectionOrder('TOOL_COMPUTER_USE') + 1,
     text: ({ agent }) => agent && enabled(agent) ? told(teach && session?.agent === agent ? teachRules : rules) : '',
   })
-  // Every shell the model runs inherits the host's environment: importing dfoffice leaves no __pycache__ in the plugin.
-  if (office) process.env.PYTHONDONTWRITEBYTECODE = '1'
-  if (office) ctx.inject(['shellEnv'], scope => void scope.shellEnv.register({
-    name: 'deepfall-office', variables: { DSH_OFFICE_PYTHON: { description: 'Python with python-docx, openpyxl, python-pptx and lxml for editing office files' },
-      DSH_OFFICE_LIB: { description: 'Folder with dfoffice.py helpers' } },
-    resolve: () => ({ DSH_OFFICE_PYTHON: officePython, DSH_OFFICE_LIB: officeLib }),
-  }))
 
   ctx.on('agent/pre-step', async ({ agent, modelSelection }, next) => {
     if (!enabled(agent)) return next()
@@ -375,6 +384,7 @@ export function apply(ctx: Context) {
     teach = mode
     settle()
     vendor = await inUse()
+    refreshOffice()
     const handle = await openPanelSession(ctx, win ? [] : [scheduleTool(panel.schedule), wallpaperTool(panel.wallpaper)], mode, vendor?.search)
     session = handle
     try {
@@ -668,7 +678,8 @@ export function apply(ctx: Context) {
   let watching: ReturnType<typeof setInterval> | undefined
   let trying: AbortController | undefined
   let framing: Promise<void> | undefined
-  const stale = () => !opening && !!session && (memoDirty || tongue() !== lang() || blocklist.list() !== listAt || !!lastDoneAt && Date.now() - lastDoneAt > 10 * 60_000)
+  const stale = () => !opening && !!session && (memoDirty || tongue() !== lang() || blocklist.list() !== listAt || !!lastDoneAt && Date.now() - lastDoneAt > 10 * 60_000 ||
+    office !== existsSync(officePython) && ctx.agents.turnBoundaryOf(session.agent.session).lastTurn === 0)
     && controller.status(session.agent).phase === 'ready'
   // Whose recognizer hears the user: the vendor in use, or DeepSeek's where the table says so; none without that one's key.
   const inUse = async () => (await using(ctx, (await settings.get()).vendor).catch(() => undefined))?.vendor

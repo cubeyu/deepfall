@@ -6,12 +6,12 @@ What changed for people using Deepfall, newest first. The date under each headin
 
 ## What's new in 0.27.0
 
-<sub>2026-12-28 · [v0.27.0](https://github.com/kingcharleslzy-ai/deepfall/releases/tag/v0.27.0)</sub>
+<sub>2026-12-29 · [v0.27.0](https://github.com/kingcharleslzy-ai/deepfall/releases/tag/v0.27.0)</sub>
 
-- **Office tools install automatically.** Deepfall downloads about 40 MB in the background and enables the tools when it’s idle. You can edit Word, Excel and PowerPoint files and read PDFs without installing the tools yourself. Uninstall them under Settings › Experience and they’ll stay off.
+- **Office tools install automatically.** Deepfall downloads about 40 MB in the background. Your current conversation continues uninterrupted. The tools are ready for your next conversation. You can edit Word, Excel and PowerPoint files and read PDFs without installing the tools yourself. Uninstall them under Settings › Experience and they’ll stay off.
 - **Deepfall sees confirmation dialogs as they appear.** On Mac and Windows, it used to take an extra step or two to notice a prompt asking whether to save a file or keep its format.
 - **Stop works while your system is asking for folder access.** Click Stop to end the task immediately.
-- **Edits go into the file you name.** Deepfall no longer makes an extra copy on its own.
+- **Edits go into the file you name.** Deepfall saves a copy only if you ask for one.
 - **On Mac, you can name an app in English.** Deepfall can find the right window before it starts.
 - **Setup takes one less step.** There’s no separate Office tools screen.
 
