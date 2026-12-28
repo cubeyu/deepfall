@@ -62,7 +62,7 @@ Changed your mind midway? Say “Make it Monterey and keep that photo.” Deepfa
   <sub>Page on screen: <a href="https://en.wikipedia.org/wiki/Half_Dome">Half Dome</a> on Wikipedia, CC BY-SA 4.0. Photo: Thomas Wolf, www.foto-tw.de, <a href="https://creativecommons.org/licenses/by-sa/3.0">CC BY-SA 3.0</a>.</sub>
 </p>
 
-**New in 0.26.0**　Everyday tasks are faster on the Mac. DeepSeek now defaults to Auto. It thinks through the first step, then acts directly. If the task runs long or gets stuck, it thinks through every remaining step. On Windows, the default changes from Off to Auto. If you’ve chosen a thinking level, it stays the same. On Windows, Deepfall reads pop-ups, confirmation dialogs and menus as soon as they appear, without a separate search. With each new instruction, it first checks the window in front of you and sends its text and a screenshot to your chosen model. It skips apps on your blocklist. **Updating from a Windows version older than 0.24.0? Save your work first.** The old version closes the apps it opened when it quits. [Full changelog →](CHANGELOG.en.md)
+**New in 0.27.0**　Deepfall now installs the tools for editing Word, Excel and PowerPoint files and reading PDFs in the background (about 40 MB). Uninstall them under Settings › Experience and they’ll stay off. On Mac and Windows, Deepfall now spots confirmation dialogs as they appear. **Updating from a Windows version older than 0.24.0? Save your work first.** The old version closes the apps it opened when it quits. [Full changelog →](CHANGELOG.en.md)
 
 <p align="center">
   <img src="assets/en-bluebell-light.png" width="48%" alt="Light theme: Bluebell, a small blue-haired pet in a maid dress with a fish tail, sits on the desktop under an input bar that reads “What can I do for you?”">
@@ -229,7 +229,7 @@ On 0.16.x or earlier, upgrade by hand this once. Download the new `.dmg` from th
 <details>
 <summary><strong>Manual install, building from source and other paths</strong></summary>
 
-- **Manual download**　From the [latest release page](https://github.com/kingcharleslzy-ai/deepfall/releases/latest), download `install.sh`, `SHA256SUMS` and `dsh-flash-control-<version>.tgz` into one directory and run `sh install.sh --tgz dsh-flash-control-<version>.tgz` (put the version you downloaded in place of `<version>`, for example `0.26.0`). The script checks the package against `SHA256SUMS` first.
+- **Manual download**　From the [latest release page](https://github.com/kingcharleslzy-ai/deepfall/releases/latest), download `install.sh`, `SHA256SUMS` and `dsh-flash-control-<version>.tgz` into one directory and run `sh install.sh --tgz dsh-flash-control-<version>.tgz` (put the version you downloaded in place of `<version>`, for example `0.27.0`). The script checks the package against `SHA256SUMS` first.
 - **A specific version**　`DEEPFALL_VERSION=x.y.z sh install.sh` installs one release. Without it, the latest release is installed.
 - **Build from source**　You need an Xcode toolchain with a macOS 15.4 or newer SDK. In the source directory run `npm ci && npm run build && npm pack`, which writes `dsh-flash-control-<version>.tgz`, then `sh packaging/install.sh --tgz dsh-flash-control-<version>.tgz`. To build your own `.dmg`, run `sh packaging/build-dmg.sh`.
 - **English messages**　Put `DEEPFALL_LANG=en` in front of `sh` in any of these commands.
