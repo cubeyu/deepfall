@@ -322,16 +322,26 @@ await (async ({ selector, appHandle, windowId, limit, failed, pixel, note, liste
   const settled = await dfSettle(async i => {
     const all = await app.getWindows(), wins = all.filter(w => w.isOnScreen && w.onCurrentSpace !== false)
     globalThis.dfKnown[appHandle] = wins.map(w => w.windowId)
-    added = known && wins.find(w => !known.includes(w.windowId) && w.windowId !== windowId && w.bounds.width >= 160 && w.bounds.height >= 120)
+${win ? String.raw`    const fresh = wins.filter(w => known && !known.includes(w.windowId) && w.windowId !== windowId && w.bounds.width >= 32 && w.bounds.height >= 16)
+    let focus, d
+    try {
+      await swap(all)
+      ;[focus, d] = JSON.parse(await look().catch(async e => { if (await swap(await app.getWindows())) return look(); throw e }))
+    } catch (e) { if (!fresh.length) throw e }
+    const active = wins.find(w => w.windowId === focus && w.windowId !== windowId)
+    added = fresh.length > 1 && !fresh.includes(active)
+      ? fresh.map(w => "新窗口 " + w.windowId + "「" + w.title.slice(0, 60) + "」").join("\n")
+      : active ?? fresh[0]
+    if (added || failed) return true` : String.raw`    added = known && wins.find(w => !known.includes(w.windowId) && w.windowId !== windowId && w.bounds.width >= 160 && w.bounds.height >= 120)
     await swap(all)
     if (added || failed) return true
-    let d = await look().catch(async e => { if (await swap(await app.getWindows())) return look(); throw e })
+    let d = await look().catch(async e => { if (await swap(await app.getWindows())) return look(); throw e })`}
     if (whole && windowId && !bare && !d.trim()) { bare = true; target = app; d = await look() }
     const quiet = /^There has been no change/.test(d)
     if (!quiet) { moves++; diff = d }
     return i > 0 && quiet && !(bare && !moves && !closed)
   }, cap).finally(back)
-  if (added) try { return inspect("新窗口 " + added.windowId + "「" + added.title.slice(0, 60) + "」：\n" + await dfFind(await app.getWindow(added.windowId), [], limit)) } catch {}
+${win ? '  if (typeof added === "string") return inspect(added)\n' : ''}  if (added) try { return inspect(${win ? '(known?.includes(added.windowId) ? "焦点窗口 " : "新窗口 ")' : '"新窗口 "'} + added.windowId + "「" + added.title.slice(0, 60) + "」：\n" + await dfFind(await app.getWindow(added.windowId), [], limit)) } catch {}
   if (!failed) {
     if (pixel && windowId && (pixel > 1 || !moves)) try { const shot = await (bare && !closed ? await app.getWindow(windowId) : target).getScreenshot(); inspect(note); return say(shot) } catch {}
     if (!moves && !closed) return inspect(read ? "程序读取之后画面没有再变化。" : "画面未变化：动作后控件树与动作前相同。")
@@ -1026,6 +1036,7 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
   // sandbox, so the cua object keeps the newest snapshot, and append a bounded
   // result. The model then acts on current ids without a plain read turn.
   const runs = new Map<ToolExecutionToken, Run>()
+  const refreshing = win ? new Set<ToolExecutionToken>() : undefined
   ctx.on('tools/execute', async (exec, next) => {
     const s = current
     if (!s || exec.agent !== s.agent || exec.name !== program || exec.parent || runs.has(exec.token)) return next()
@@ -1057,6 +1068,7 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
       const used = s.used
       const t0 = Date.now()
       try {
+        refreshing?.add(exec.token)
         const value = await exec.definition.execute({ code: refresh(selector, target.appHandle, target.windowId, failed,
           pixel ? s.progress?.drawn?.has(digest(target.appHandle, target.windowId)) ? 2 : 1 : 0, s.windows.get(target.appHandle), read, used),
           description: failed ? '读取报错后的窗口摘要' : '读取操作后的窗口变化' }, exec as ToolRunContext) as { logs?: unknown }
@@ -1070,7 +1082,7 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
           (/\bAXSheet\b|(?:save|open)-panel/.test(text) && /\bAXTextField\b/.test(text) ? '\n这是存储或打开面板时，用 await dfDialog(dfApp, "/绝对路径/文件名") 一步到位，不逐层点目录。' : '')
         expLog('refresh', { ms: Date.now() - t0, chars: text.length, failed, refreshFailed: false })
       } catch { expLog('refresh', { ms: Date.now() - t0, failed, refreshFailed: true }) /* The program's own result stands. */ }
-      finally { s.used = used } // This read is not the program using a window.
+      finally { refreshing?.delete(exec.token); s.used = used } // This read is not the program using a window.
     }
     return result
   })
@@ -1109,6 +1121,10 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
     // Once a window was read as a diff, DSH numbers every row of its later whole reads ("\t\t12 AXButton"). Put those back
     // into the plain "    - [12] AXButton" form here, so every helper, check and program reads one form.
     const state = exec.name === 'cua' && !result.isError ? result.value as { tree?: unknown } | null : null
+    // The sandbox returns only tree text. Carry focus through internal Windows diff reads only.
+    if (exec.parent && refreshing?.has(exec.parent.token) && typeof state?.tree === 'string' &&
+        (exec.arguments as { params: { showDiff?: boolean } }).params.showDiff)
+      return { kind: 'accept', additionalContexts: decision.additionalContexts, value: { ...state, tree: JSON.stringify([(state as { focusedWindowId?: string }).focusedWindowId, state.tree]) } as JsonValue }
     if (typeof state?.tree === 'string' && /^\t*\d+ AX/m.test(state.tree)) return { kind: 'accept', additionalContexts: decision.additionalContexts,
       value: { ...state, tree: state.tree.replace(/^(\t*)(\d+) (?=AX)/gm, (_, t: string, id: string) => `${'  '.repeat(t.length)}- [${id}] `) } as JsonValue }
     // Keys for a window are routed to its app above, so the programs may send them.

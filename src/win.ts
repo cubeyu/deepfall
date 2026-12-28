@@ -25,7 +25,22 @@ export const winKilling = /(?:^|[;&|(\n`\s])(?:Stop-Process|spps|taskkill(?:\.ex
 // by id starts it again. Keep each selected app object, by handle, in the
 // program's own globals for the read after an action.
 export const winHelpers = String.raw`
-{ const select = cua.getApp; cua.getApp = async (...args) => { const app = await select(...args); (globalThis.dfApps ??= {})[app.appHandle] = app; return app } }
+{
+  const select = cua.getApp
+  cua.getApp = async (...args) => {
+    const app = await select(...args), get = app.getWindow
+    app.getWindow = async id => {
+      const w = await get(id), invoke = w.invoke
+      w.invoke = async element => {
+        const result = await invoke(element), expand = "ExpandCollapse.Expand"
+        return result.dispatched === false && (await w.listActions(element)).includes(expand)
+          ? w.performAction(element, expand) : result
+      }
+      return w
+    }
+    return (globalThis.dfApps ??= {})[app.appHandle] = app
+  }
+}
 `
 export const winPick = (used: string[] = []) => String.raw`
   // Windows: read back through the very object the program selected; never select again.
