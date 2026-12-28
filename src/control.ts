@@ -613,7 +613,7 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
       }
       const allowed = visible.filter(a => !blocklist.blocked(a)), front = allowed[0]
       local ??= { name: program, args: {
-        code: discover(s.userText.trim(), apps, front, allowed.filter(a => a.pid !== front?.pid).slice(0, 4), !!s.teach, s.target),
+        code: discover(s.userText.trim(), apps, front, allowed.filter(a => a.pid !== front?.pid).slice(0, 4), !!s.teach, s.target, catalog),
         description: tr('查看眼前窗口并查找指令提及的运行中应用') } }
     }
     if (fresh?.id === s.redirectId) delete s.redirectId
