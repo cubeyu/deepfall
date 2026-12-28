@@ -33,7 +33,7 @@ namespace Deepfall
         // The maker shown: the one picked here, else the one in use. Its words, links and key box are drawn when it changes.
         readonly (string choice, RadioButton button)[] makers = Segments("maker", Maker.All.GroupBy(m => m.Id).Select(g => (g.Key, g.First().Name)).ToArray()),
             sources = Segments("source", ("DEEPFALL_KIMI_API_KEY", "国内（kimi.com）"), ("DEEPFALL_KIMI_INTL_API_KEY", "海外（kimi.ai）")),
-            levels = Segments("thinking", ("off", "关闭"), ("low", "低"), ("medium", "中"), ("high", "高"));
+            levels = Segments("thinking", ("auto", "自动"), ("off", "关闭"), ("low", "低"), ("medium", "中"), ("high", "高"));
         readonly TextBlock inUse = Small(""), thinkingNote = Small(""), makerAbout = Small(""), hears = Note(""), tagline = new TextBlock { Opacity = 0.7, Margin = new Thickness(14, 0, 0, 0) };
         readonly StackPanel links = Row();
         readonly Border sourceTrack;
@@ -350,7 +350,7 @@ namespace Deepfall
             var has = (panel.State["levels"] as JArray)?.Select(l => (string?)l).ToArray() ?? new string?[0];
             thinkingCard.Visibility = has.Length > 0 && panel.Vendor == m.Id ? Visibility.Visible : Visibility.Collapsed;
             foreach (var (choice, button) in levels) (button.Visibility, button.IsChecked) = (has.Contains(choice) ? Visibility.Visible : Visibility.Collapsed, choice == (string?)panel.State["thinking"]);
-            thinkingNote.Text = Lang.Of(has.Contains("off") ? "默认关闭，做简单小事更快；复杂任务调高更容易做完。切换会开启新对话。" : "默认是低，这家的模型关不掉思考。切换会开启新对话。");
+            thinkingNote.Text = Lang.Of(has.Contains("auto") ? "默认自动。每件事先想一步，接着直接做，做久了再想。切换会开启新对话。" : "默认是低，这家的模型关不掉思考。切换会开启新对话。");
             var now = Maker.Of(panel.Vendor);
             connection.Visibility = note ? Visibility.Collapsed : Visibility.Visible;   // the trial's own card says why already
             account.Text = now == null ? Lang.Of(unread ? "还没连上模型。" : trial && m.Stored ? "试用开好了，后台起来就能用。" : Maker.All.Any(x => x.Stored && (x.Own || x == Maker.Custom && panel.State.Count == 0)) ? "Key 已存好，后台起来就能用。" : "还没连上模型。")

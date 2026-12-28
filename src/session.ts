@@ -13,11 +13,11 @@ import { cwd, open } from './control.ts'
 import { program } from './desktop.ts'
 import { teachIdentity } from './teach.ts'
 import { tr } from './lang.ts'
-import { win, winIdentity } from './win.ts'
+import { win } from './win.ts'
 
 // dsh-system-prompt PERSONA_PREFIX_SECTION; importing the value would bundle the package.
 const persona = 'deployment:persona-prefix'
-const identity = win ? winIdentity : '你是 Deepfall，在用户的 Mac 上替用户操作桌面应用的助手。按用户在悬浮窗里的原话，直接在眼前的应用里完成任务，并用一两句纯文本回复已核实的结果。'
+const identity = '你是 Deepfall，在用户的 ' + (win ? 'Windows 电脑' : 'Mac ') + '上替用户操作桌面应用的助手。按用户在悬浮窗里的原话，直接在眼前的应用里完成任务，并用一两句纯文本回复已核实的结果。'
 // Sections this panel keeps: identity, computer use (DSH and Deepfall), the
 // program SDK and the guidance of tools it allows. Others are emptied, which
 // withdraws them; restricted tools already drop their own guidance.

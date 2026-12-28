@@ -56,7 +56,8 @@ test('Windows read-back reuses the selected app object; the Mac keeps its pid se
 })
 
 test('Windows rules are smaller than the Mac fixed input of 8,020 bytes', async () => {
-  const { winGuidance, winHelpers } = await load('win', 'win32')
+  const { winHelpers } = await load('win', 'win32')
+  const winGuidance = (await load('desktop', 'win32')).guidance(false)
   assert.ok(Buffer.byteLength(winGuidance) < 8020, String(Buffer.byteLength(winGuidance)))
   assert.doesNotMatch(winGuidance, /apple_|⌘|osascript|mdfind|DSH_OFFICE|document_render/)
   assert.match(winHelpers, /cua\.getApp = async/)
@@ -220,7 +221,7 @@ async function helperRun(platform, code, { running = [], pids = platform === 'da
   const cua = {
     getCapabilities: async () => ({ sessionLocked: false, permissions: { accessibility: true }, appLevelAccessibility: true }),
     listApps: async () => { log.push('listApps'); return ids.map(row) },
-    findApps: async q => ids.filter(id => id.toLowerCase().includes(String(q).toLowerCase())).map(id => ({ ...row(id), isRunning: false })),
+    findApps: async q => ids.filter(id => q === null || id.toLowerCase().includes(String(q).toLowerCase())).map(id => ({ ...row(id), isRunning: false })),
     getApp: async selector => {
       log.push('getApp:' + selector)
       const id = ids.find(i => i === selector || String(100 + i.length) === selector) ?? selector
@@ -267,15 +268,17 @@ test('#574 explicit open: dfOpen brings the app forward itself, once, whether it
 })
 
 test('#574 follow-up: keep a running target, fall back if it quit, never read another app for a launch', async () => {
-  const { discover } = await load('desktop', 'darwin')
-  const names = new Map([['照片', 'com.apple.Photos'], ['计算器', 'com.apple.calculator']])
-  const front = { name: '照片', id: 'com.apple.Photos', pid: 116 }
-  const read = (text, running) => helperRun('darwin', discover(text, names, front, [], false, 'com.apple.Notes'), { running })
-  const both = ['com.apple.Photos', 'com.apple.Notes']
-  assert.deepEqual((await read('再看一眼', both)).log, ['listApps', 'getApp:115'])
-  assert.deepEqual((await read('再看一眼', [front.id])).log, ['listApps', 'getApp:116'])
-  for (const text of ['切换到个人收藏', '打开计算器算一下', '计算器算一下'])
-    assert.deepEqual((await read(text, both)).log, ['listApps'])
+  for (const platform of ['darwin', 'win32']) {
+    const { discover } = await load('desktop', platform)
+    const names = new Map([['照片', 'com.apple.Photos'], ['计算器', 'com.apple.calculator']])
+    const front = { name: '照片', id: 'com.apple.Photos', pid: 116, windowId: 'w1' }
+    const read = (text, running) => helperRun(platform, discover(text, names, front, [], false, 'com.apple.Notes'), { running })
+    const both = ['com.apple.Photos', 'com.apple.Notes']
+    assert.deepEqual((await read('再看一眼', both)).log, ['listApps', platform === 'win32' ? 'getApp:com.apple.Notes' : 'getApp:115'])
+    assert.deepEqual((await read('再看一眼', [front.id])).log, ['listApps', platform === 'win32' ? 'getApp:com.apple.Photos' : 'getApp:116'])
+    for (const text of ['切换到个人收藏', '打开计算器算一下', '计算器算一下'])
+      assert.deepEqual((await read(text, both)).log, ['listApps'])
+  }
   Object.defineProperty(process, 'platform', { value: real })
 })
 
@@ -349,7 +352,7 @@ test('#574 later lines: the open shortcut and the warm read of the last app, Mac
   await mac.ctl.command(mac.agent, 'start')
   assert.equal(mac.ctl.status(mac.agent).target, undefined)
   const win = await session('win32')
-  assert.equal((await win.line('打开照片')).detail, 'Flash 正在处理当前指令。')
+  assert.equal((await win.line('打开照片')).detail, '正在读取目标窗口。')
   win.ops(...opened); win.end()
   assert.equal(win.ctl.status(win.agent).target, 'com.apple.Photos')
   Object.defineProperty(process, 'platform', { value: real })
@@ -395,8 +398,9 @@ test('#586 the opening read can inspect a running app but never starts a stopped
     const left = await helperRun('darwin', code)
     assert.ok(!left.log.some(l => /^(getApp|activate)/.test(l)), left.log.join(' '))
   }
-  // Windows lists no pids: never started there (and its host takes no opening read at all, below).
-  const winRun = await helperRun('win32', (await load('desktop', 'win32')).discover('计算器算 3 加 5', names, front, []))
+  // Windows resolves the stopped name from the shell catalog, without touching the foreground document.
+  const winFront = { name: 'Photos', id: 'com.apple.Photos', pid: 1, windowId: 'w1' }
+  const winRun = await helperRun('win32', (await load('desktop', 'win32')).discover('calculator 算 3 加 5', new Map(), winFront), { running: [winFront.id] })
   assert.ok(!winRun.log.some(l => /^(getApp|activate)/.test(l)), winRun.log.join(' '))
   // The host: a short line naming one app takes a read-only opening step.
   const mac = await session('darwin')
@@ -407,8 +411,8 @@ test('#586 the opening read can inspect a running app but never starts a stopped
   mac.ops(['getApp', { selector: 'com.apple.Notes' }, { appHandle: 'h2', bundleId: 'com.apple.Notes', name: '备忘录', running: true }], ['activate', { appHandle: 'h2' }, { dispatched: true }])
   mac.end()
   assert.equal(mac.ctl.status(mac.agent).target, 'com.apple.Notes')
-  const winHost = await session('win32')
-  assert.equal((await winHost.line('备忘录记一下买牛奶')).detail, 'Flash 正在处理当前指令。')
+  const winHost = await session('win32', { effort: 'low' })
+  assert.equal((await winHost.line('备忘录记一下买牛奶')).detail, '正在读取目标窗口。')
   Object.defineProperty(process, 'platform', { value: real })
 })
 

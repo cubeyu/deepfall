@@ -115,15 +115,16 @@ export function installBlocklist(ctx: Context, catalog: () => readonly Known[], 
     },
     record(op: CuaOperation, value: unknown) {
       const rows = op.method === 'listApps' || op.method === 'findApps' ? value : undefined
-      if (Array.isArray(rows)) for (const r of rows as { id?: string, identity?: string, pid?: number, displayName?: string }[]) {
-        const app = { id: r.id, name: r.displayName }
-        for (const key of [r.id, r.identity, r.pid && String(r.pid), r.displayName]) if (key) seen.set(fold(String(key)), app)
+      if (Array.isArray(rows)) for (const r of rows as { id?: string, identity?: string, pid?: number, displayName?: string, name?: string }[]) {
+        const app = { id: r.id, name: r.displayName ?? (win ? r.name : undefined) }
+        for (const key of [r.id, r.identity, r.pid && String(r.pid), app.name]) if (key) seen.set(fold(String(key)), app)
       }
       if (op.method === 'getApp' && value && typeof value === 'object' && 'appHandle' in value) {
         const v = value as { appHandle: string, name: string, bundleId?: string }
-        const app = { name: v.name, id: v.bundleId }
+        const key = fold((op.params as { selector: string }).selector)
+        const app = { name: v.name, id: v.bundleId ?? (win ? seen.get(key)?.id : undefined) }
         handles.set(v.appHandle, app)
-        seen.set(fold((op.params as { selector: string }).selector), app)
+        seen.set(key, app)
       }
     },
     selector: (s: string) => seen.get(fold(s)),

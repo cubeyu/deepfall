@@ -11,7 +11,6 @@ import { BlockList, isIP } from 'node:net'
 import * as z from 'zod/mini'
 import type { ZodType } from 'zod'
 import { tr } from './lang.ts'
-import { win } from './win.ts'
 
 export const thinkingLevels = ['auto', 'off', 'low', 'medium', 'high'] as const
 export type Thinking = typeof thinkingLevels[number]
@@ -264,8 +263,8 @@ export const unread = '没读出你上次选的是哪家模型，先在设置里
 export const unconnected = '还没连上模型：在 Deepfall 设置里选一家填好 Key，或先登录 DeepSeek 官方账号。'
 
 // The settings' vendor and thinking level, kept like the block list in one DSH storage
-// domain of this profile. Mac starts at low, then adapts on DeepSeek only.
-// Windows stays off. DSH stores only explicit choices; leave them alone.
+// domain of this profile. Start at low, then adapt on DeepSeek only.
+// DSH stores only explicit choices; leave them alone.
 type Settings = { thinking?: Thinking, vendor?: string }
 export function installSettings(ctx: Context) {
   let value: Settings = {}
@@ -282,7 +281,7 @@ export function installSettings(ctx: Context) {
   const loaded = open().catch(e => { value = { vendor: '' }; ctx.logger.warn('Deepfall 设置读取失败：%s', e) })
   ctx.effect(() => () => { void loaded.then(() => domain?.close()) }, 'deepfall: close settings')
   return {
-    get: async () => { await loaded; return { thinking: win ? 'off' : 'auto', ...value } as const },
+    get: async () => { await loaded; return { thinking: 'auto', ...value } as const },
     set: async (next: Settings) => {
       await loaded
       // One more try, so what is picked now is there at the next start too.

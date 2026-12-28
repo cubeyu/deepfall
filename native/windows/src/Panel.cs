@@ -64,6 +64,7 @@ namespace Deepfall
         uint lastInput;
         double lastActivity;
         IntPtr previous;
+        int previousPid;
         readonly Stopwatch clock = Stopwatch.StartNew();
         public JObject State = new JObject();
         // The model as the host's state has it: the maker in use and the one that recognises speech (null for none). A host from
@@ -127,6 +128,12 @@ namespace Deepfall
         public PanelWindow(EventWaitHandle showSignal)
         {
             this.showSignal = showSignal;
+            // WM_ACTIVATE also covers clicking the already visible panel after changing apps.
+            SourceInitialized += (_, __) => HwndSource.FromHwnd(new WindowInteropHelper(this).Handle).AddHook(
+                (IntPtr h, int msg, IntPtr w, IntPtr other, ref bool handled) => {
+                    if (msg == 6 && ((long)w & 65535) != 0) Remember(other);
+                    return IntPtr.Zero;
+                });
             Lang.Use(prefs.Language);
             host = new Host(SynchronizationContext.Current!);
             Title = "Deepfall";
@@ -224,15 +231,16 @@ namespace Deepfall
         }
 
         // ---- showing and hiding ----
+        void Remember(IntPtr hwnd) => Native.GetWindowThreadProcessId(previous = hwnd, out previousPid);
         public void Toggle(bool show)
         {
             if (IsVisible && !show) { Collapse(); return; }
             var front = Native.GetForegroundWindow();
-            if (front != new WindowInteropHelper(this).Handle) previous = front;
             if (!IsVisible) { Show(); if (pet == null) PlaceTop(); }
             pet?.Poke(true);
             Anchor();
             Activate();
+            if (front != new WindowInteropHelper(this).Handle) Remember(front);
             input.Focus();
             if (hostUp) host.Send(new { action = "shown" });
         }
@@ -281,10 +289,14 @@ namespace Deepfall
             prefs.Save();
             reply.Visibility = Visibility.Collapsed;
             submitted = true;
-            host.Send(new { action = "submit", text });
+            var front = IsActive ? previous : Native.GetForegroundWindow();
+            var names = FrontNames(front, out var pid);
+            var frontmost = (!IsActive || pid == previousPid) && !Native.ToolWindow(front) && names.Length > 2 && names[2] is string id
+                ? new { id, name = names[0], pid, windowId = front.ToString() } : null;
+            host.Send(new { action = "submit", text, frontmost });
             // Hand the foreground back: DSH's helper may need it, and the user's window is the default target.
             Native.AllowSetForegroundWindow(Native.AsfwAny);
-            if (previous != IntPtr.Zero && voice == null) Native.SetForegroundWindow(previous);
+            if (IsActive && previous != IntPtr.Zero && pid == previousPid && voice == null) Native.SetForegroundWindow(previous);
         }
         public void StopTask() { CancelVoice(); host.Send(new { action = "stop" }); }
         public void Continue() { if (yieldId != null) host.Send(new { action = "idle", id = yieldId }); }
@@ -553,7 +565,7 @@ namespace Deepfall
             lastInput = tick;
             var now = clock.Elapsed.TotalSeconds;
             if (waiting || IsActive || pending != null) { if (fresh) lastActivity = now; return; }
-            var mine = target == null ? (bool?)null : Target.Matches(target, FrontNames());
+            var mine = target == null ? (bool?)null : Target.Matches(target, FrontNames(Native.GetForegroundWindow(), out _));
             if (yieldId != null)
             {
                 if (fresh && (globalPause || mine != false)) lastActivity = now;
@@ -564,9 +576,9 @@ namespace Deepfall
         }
         static int frontPid;
         static string?[] frontNames = new string?[0];
-        static string?[] FrontNames()
+        static string?[] FrontNames(IntPtr hwnd, out int pid)
         {
-            Native.GetWindowThreadProcessId(Native.GetForegroundWindow(), out var pid);
+            Native.GetWindowThreadProcessId(hwnd, out pid);
             if (pid == frontPid) return frontNames;
             frontPid = pid;
             try

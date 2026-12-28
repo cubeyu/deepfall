@@ -113,6 +113,7 @@ namespace Deepfall
         [DllImport("user32")] static extern int SetWindowLong(IntPtr hwnd, int index, int value);
         public const int ExTransparent = 0x20, ExToolWindow = 0x80, ExNoActivate = 0x8000000;
         public static void ExStyle(IntPtr hwnd, int add, int remove) => SetWindowLong(hwnd, -20, GetWindowLong(hwnd, -20) & ~remove | add);
+        public static bool ToolWindow(IntPtr hwnd) => (GetWindowLong(hwnd, -20) & ExToolWindow) != 0;
         public static bool Captioned(IntPtr hwnd) => (GetWindowLong(hwnd, -16) & 0xC00000) == 0xC00000;
         [DllImport("user32", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd, StringBuilder name, int size);
         public static string ClassName(IntPtr hwnd) { var b = new StringBuilder(64); GetClassName(hwnd, b, 64); return b.ToString(); }

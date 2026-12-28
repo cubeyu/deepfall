@@ -52,8 +52,8 @@ function panelApp() {
   }
   return apps.find(app => ownBuild && Number(build(app)) === ownBuild) ?? own
 }
-type Message = { action: string, id?: string, text?: string }
-export type Front = { name: string, id: string, pid: number }
+type Message = { action: string, id?: string, text?: string, frontmost?: Front }
+type Front = import('./desktop.ts').Front
 // The user's foreground app and front-to-back windows, excluding Deepfall and
 // the apps hosting it. A hint for the first observation, never a grant.
 export type Desk = { frontmost?: Front, order: Front[] }
@@ -128,6 +128,7 @@ export function installPanel(ctx: Context, receive: (message: Message) => Promis
         if (Array.isArray(list)) apps = list.filter((a): a is Known => typeof a?.id === 'string' && typeof a?.name === 'string' && Array.isArray(a?.aliases))
         return
       }
+      if (win && msg.action === 'submit') desk = { frontmost: msg.frontmost, order: [] }
       void receive(msg).catch(error => {
         if (child === app) send({ type: 'error', text: error instanceof Error ? error.message : tr('操作未完成。') })
       })

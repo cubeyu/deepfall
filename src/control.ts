@@ -373,9 +373,11 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
   function show(s: Control, phase: Phase, detail: string, alert?: boolean) {
     if (s !== current) return
     if (phase === 'active') delete s.next
-    s.view = { phase, detail, target: s.target, next: s.next, ...alert && { alert } }
+    // The panel compares process names; follow-ups need the Windows app ID.
+    const target = win && s.target ? blocklist.selector(s.target)?.name ?? s.target : s.target
+    s.view = { phase, detail, target, next: s.next, ...alert && { alert } }
     if (phase === 'paused' && s.yieldId && !queued(s.agent) && !s.deadline)
-      s.view = { phase, detail: tr('已暂停，你先忙，我歇会儿。'), yieldId: s.yieldId, yields: s.yields, target: s.target }
+      s.view = { phase, detail: tr('已暂停，你先忙，我歇会儿。'), yieldId: s.yieldId, yields: s.yields, target }
     const reply = phase === 'ready' ? s.failure ?? s.reply ?? s.outcome : undefined
     // A bare receipt never covers a last step that failed or was not confirmed.
     const done = !s.failure && !!reply && silent(reply), held = done && !!s.tally?.unconfirmed
@@ -592,11 +594,11 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
     }
     const opening = s.step
     let local: Instant | undefined
-    if (fresh && s.userText && !win && (s.teach || fresh.id !== s.redirectId && vendorOf(modelSelection)?.id !== 'custom')) {
+    if (fresh && s.userText && (s.teach || fresh.id !== s.redirectId && vendorOf(modelSelection)?.id !== 'custom')) {
       const apps = names(), { frontmost, order } = desk()
       const visible = [frontmost, ...order].filter((a): a is Front => !!a)
       // Only the explicit, whole-line open shortcut depends on the thinking setting.
-      if (!s.teach && (s.auto || !modelSelection.reasoningEffort || modelSelection.reasoningEffort === 'off')) {
+      if (!win && !s.teach && (s.auto || !modelSelection.reasoningEffort || modelSelection.reasoningEffort === 'off')) {
         const known = [...catalog(), ...visible.map(a => ({ ...a, aliases: [] }))]
         local = instant(s.userText, name => apps.get(name) ?? knownId(known, name))
       }
@@ -1356,7 +1358,8 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
     if (op.method === 'getApp' && value && typeof value === 'object' && 'appHandle' in value && typeof value.appHandle === 'string') {
       // An alias, file name or path finds the app, but only its pid, id or name matches it again later.
       const found = value as { bundleId?: string, name?: string }
-      s.selectors.set(value.appHandle, /^\d+$/.test(op.params.selector) ? op.params.selector : found.bundleId || found.name || op.params.selector)
+      s.selectors.set(value.appHandle, win ? blocklist.selector(op.params.selector)?.id ?? op.params.selector :
+        /^\d+$/.test(op.params.selector) ? op.params.selector : found.bundleId || found.name || op.params.selector)
       if (run) run.seen = { appHandle: value.appHandle }
     }
     if (run && 'appHandle' in op.params && typeof op.params.appHandle === 'string')
@@ -1514,5 +1517,5 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
   function refuse(agent: Agent, text: string) {
     if (current?.agent === agent) current.failure ??= text
   }
-  return { status, command, settled, refuse, yieldInput, idle }
+  return { status, command, settled, refuse, yieldInput, idle, preview: () => !!current?.step?.preview }
 }
