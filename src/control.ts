@@ -25,7 +25,7 @@ import { complaint, faultOf, trial, vendorOf, vendors } from './model.ts'
 import { refusal, type Blocklist, type Known } from './blocklist.ts'
 import { expLog, expOn } from './exp-log.ts'
 import { absentTail, closedTail, pick, snapshot, teachGate, unmark, type Mark, type Teach } from './teach.ts'
-import { win, winCwd, winKilling, winLaunching, winOpen, winPick, winScripting } from './win.ts'
+import { win, winCwd, winKilling, winLaunching, winOpen, winPick, winRowId, winScripting } from './win.ts'
 
 declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap { 'deepfall-notice': { kind: 'deepfall-notice', form: 'notice', summary: string } }
@@ -109,6 +109,7 @@ type Control = {
   aim?: string
   // Windows only: the windows this task's operations addressed, newest first.
   used?: string[]
+  trees?: Map<string, { text: string, partial: boolean }>
   // This task's steps so far (a top-level tool call each) and the model's own line for the current one, shown as the bar's progress.
   steps?: number
   said?: string
@@ -280,7 +281,7 @@ const pet = (s: Control, actionKind?: ActionKind): Pick<Trace, 'actionKind' | 't
   const targetBounds = s.aim ? s.bounds?.get(s.aim) : undefined
   return { ...actionKind && { actionKind }, ...targetBounds && { targetBounds } }
 }
-const macPick = String.raw`
+const macRefresh = String.raw`
   // getApp starts an app that is not running, so an app the program just quit
   // would come straight back. Select only a running process, by its pid.
   const key = selector.toLowerCase()
@@ -298,13 +299,7 @@ const macPick = String.raw`
   const app = await cua.getApp(String(alive[0].pid))
   if (app.appHandle !== appHandle) return
   const whole = true, rest = () => app // Read once a window is gone or empty: the app itself, which is its focused window.
-`
-// pixel 1: the last input went to a coordinate and nothing was shot since, so an
-// unchanged tree gets the window's screenshot; 2: this task already screenshot the window, so it does anyway.
-// read: the program itself read this window after its last input, the baseline an unchanged diff is against.
-export function refresh(selector: string, appHandle: string, windowId: string | undefined, failed: boolean, pixel: number, listed?: string[], read?: boolean, used?: string[]) {
-  return String.raw`
-await (async ({ selector, appHandle, windowId, limit, failed, pixel, note, listed, read, cap }) => {${win ? winPick(used) : macPick}  let target = windowId ? await app.getWindow(windowId) : app
+  let target = windowId ? await app.getWindow(windowId) : app
   const known = (globalThis.dfKnown ??= {})[appHandle] ?? listed
   // Read until two diffs in a row agree, at most cap ms. A window of the same app that appears
   // meanwhile (a form, a panel) is read instead. One changed diff is the whole change since the action.
@@ -322,25 +317,16 @@ await (async ({ selector, appHandle, windowId, limit, failed, pixel, note, liste
   const settled = await dfSettle(async i => {
     const all = await app.getWindows(), wins = all.filter(w => w.isOnScreen && w.onCurrentSpace !== false)
     globalThis.dfKnown[appHandle] = wins.map(w => w.windowId)
-${win ? String.raw`    const fresh = wins.filter(w => known && !known.includes(w.windowId) && w.windowId !== windowId && w.bounds.width >= 32 && w.bounds.height >= 16)
-    let focus, d
-    try {
-      await swap(all)
-      ;[focus, d] = JSON.parse(await look().catch(async e => { if (await swap(await app.getWindows())) return look(); throw e }))
-    } catch (e) { if (!fresh.length) throw e }
-    added = fresh.length > 1 ? fresh.find(w => w.windowId === focus) : fresh[0]
-    if (!added && fresh.length)
-      added = fresh.map(w => "新窗口 " + w.windowId + "「" + w.title.slice(0, 60) + "」").join("\n")
-    if (added || failed) return true` : String.raw`    added = known && wins.find(w => !known.includes(w.windowId) && w.windowId !== windowId && w.bounds.width >= 160 && w.bounds.height >= 120)
+    added = known && wins.find(w => !known.includes(w.windowId) && w.windowId !== windowId && w.bounds.width >= 160 && w.bounds.height >= 120)
     await swap(all)
     if (added || failed) return true
-    let d = await look().catch(async e => { if (await swap(await app.getWindows())) return look(); throw e })`}
+    let d = await look().catch(async e => { if (await swap(await app.getWindows())) return look(); throw e })
     if (whole && windowId && !bare && !d.trim()) { bare = true; target = app; d = await look() }
     const quiet = /^There has been no change/.test(d)
     if (!quiet) { moves++; diff = d }
     return i > 0 && quiet && !(bare && !moves && !closed)
   }, cap).finally(back)
-${win ? '  if (typeof added === "string") return inspect(added)\n' : ''}  if (added) try { return inspect("新窗口 " + added.windowId + "「" + added.title.slice(0, 60) + "」：\n" + await dfFind(await app.getWindow(added.windowId), [], limit)) } catch {}
+  if (added) try { return inspect("新窗口 " + added.windowId + "「" + added.title.slice(0, 60) + "」：\n" + await dfFind(await app.getWindow(added.windowId), [], limit)) } catch {}
   if (!failed) {
     if (pixel && windowId && (pixel > 1 || !moves)) try { const shot = await (bare && !closed ? await app.getWindow(windowId) : target).getScreenshot(); inspect(note); return say(shot) } catch {}
     if (!moves && !closed) return inspect(read ? "程序读取之后画面没有再变化。" : "画面未变化：动作后控件树与动作前相同。")
@@ -348,8 +334,14 @@ ${win ? '  if (typeof added === "string") return inspect(added)\n' : ''}  if (ad
     // No baseline to compare (first read, new frame, cut or unreadable): the host sent the whole current tree; summarize it, no second read.
     if (moves === 1 && settled && !/^The following is a diff/.test(diff)) return say(dfBrief(diff, [], limit))
   }
-  say((settled || failed${win ? ' || /^No UIA notifications received/.test(diff)' : ''} ? "" : "画面在 " + cap + " 毫秒内一直在变，以下是最新状态：\n") + await dfFind(target, [], limit).finally(back))
-${win ? '' : '  }'}
+  say((settled || failed ? "" : "画面在 " + cap + " 毫秒内一直在变，以下是最新状态：\n") + await dfFind(target, [], limit).finally(back))
+  }`
+// pixel 1: the last input went to a coordinate and nothing was shot since, so an
+// unchanged tree gets the window's screenshot; 2: this task already screenshot the window, so it does anyway.
+// read: the program itself read this window after its last input, the baseline an unchanged tree is against.
+export function refresh(selector: string, appHandle: string, windowId: string | undefined, failed: boolean, pixel: number, listed?: string[], read?: boolean, used?: string[]) {
+  return String.raw`
+await (async ({ selector, appHandle, windowId, limit, failed, pixel, note, listed, read, cap }) => {${win ? winPick(used) : macRefresh}
 })(${JSON.stringify({ selector, appHandle, windowId, limit: refreshLimit, failed, pixel, note: shotNote, listed, read, cap: settleLimit })})
 `
 }
@@ -1035,7 +1027,7 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
   // sandbox, so the cua object keeps the newest snapshot, and append a bounded
   // result. The model then acts on current ids without a plain read turn.
   const runs = new Map<ToolExecutionToken, Run>()
-  const refreshing = win ? new Set<ToolExecutionToken>() : undefined
+  const refreshing = win ? new Map<ToolExecutionToken, Set<string>>() : undefined
   ctx.on('tools/execute', async (exec, next) => {
     const s = current
     if (!s || exec.agent !== s.agent || exec.name !== program || exec.parent || runs.has(exec.token)) return next()
@@ -1067,10 +1059,11 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
       const used = s.used
       const t0 = Date.now()
       try {
-        refreshing?.add(exec.token)
+        refreshing?.set(exec.token, new Set())
         const value = await exec.definition.execute({ code: refresh(selector, target.appHandle, target.windowId, failed,
           pixel ? s.progress?.drawn?.has(digest(target.appHandle, target.windowId)) ? 2 : 1 : 0, s.windows.get(target.appHandle), read, used),
           description: failed ? '读取报错后的窗口摘要' : '读取操作后的窗口变化' }, exec as ToolRunContext) as { logs?: unknown }
+        if (win) s.windows.delete(target.appHandle) // The sandbox now holds the last list for the next action.
         const text = Array.isArray(value?.logs) ? value.logs.join('').trim() : ''
         if (text.startsWith(shotNote)) {
           // The image reaches the model only through the program's own projection on this same execution.
@@ -1119,11 +1112,21 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
     if (decision.kind !== 'accept' || decision.value !== undefined) return decision
     // Once a window was read as a diff, DSH numbers every row of its later whole reads ("\t\t12 AXButton"). Put those back
     // into the plain "    - [12] AXButton" form here, so every helper, check and program reads one form.
-    const state = exec.name === 'cua' && !result.isError ? result.value as { tree?: unknown } | null : null
-    // The sandbox returns only tree text. Carry focus through internal Windows diff reads only.
-    if (exec.parent && refreshing?.has(exec.parent.token) && typeof state?.tree === 'string' &&
-        (exec.arguments as { params: { showDiff?: boolean } }).params.showDiff)
-      return { kind: 'accept', additionalContexts: decision.additionalContexts, value: { ...state, tree: JSON.stringify([(state as { focusedWindowId?: string }).focusedWindowId, state.tree]) } as JsonValue }
+    const state = exec.name === 'cua' && !result.isError ? result.value as { tree?: unknown, focusedWindowId?: string, truncated?: boolean, hasUnreadableElements?: boolean } | null : null
+    // Windows UIA runtime ids can change between reads. Only the first internal read of each window gets its baseline.
+    if (win && exec.parent && current && current.agent === exec.agent && typeof state?.tree === 'string') {
+      const { appHandle, windowId, showDiff } = (exec.arguments as Extract<CuaOperation, { method: 'getState' }>).params
+      const trees = current.trees ??= new Map(), key = digest(appHandle, windowId)
+      const internal = refreshing?.get(exec.parent.token)
+      const before = internal && !internal.has(key) ? trees.get(key) : undefined
+      const partial = !!(state.truncated || state.hasUnreadableElements)
+      if (!showDiff) trees.set(key, { text: state.tree.replace(winRowId, '$1'), partial })
+      if (internal) {
+        internal.add(key)
+        const tree = JSON.stringify({ focus: state.focusedWindowId, tree: state.tree, cut: state.truncated, partial, before })
+        return { kind: 'accept', additionalContexts: decision.additionalContexts, value: { ...state, tree } as JsonValue }
+      }
+    }
     if (typeof state?.tree === 'string' && /^\t*\d+ AX/m.test(state.tree)) return { kind: 'accept', additionalContexts: decision.additionalContexts,
       value: { ...state, tree: state.tree.replace(/^(\t*)(\d+) (?=AX)/gm, (_, t: string, id: string) => `${'  '.repeat(t.length)}- [${id}] `) } as JsonValue }
     // Keys for a window are routed to its app above, so the programs may send them.
@@ -1367,8 +1370,8 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
     if (Array.isArray(rows) && 'appHandle' in op.params) for (const w of rows as { windowId?: unknown, bounds?: { x: number, y: number, width: number, height: number } }[])
       if (typeof w?.windowId === 'string' && w.bounds) (s.bounds ??= new Map()).set(op.params.appHandle + '\n' + w.windowId, { x: w.bounds.x, y: w.bounds.y, w: w.bounds.width, h: w.bounds.height })
     // The app's windows as last listed before this program's input: the baseline a new window is found against.
-    if (op.method === 'listWindows' && Array.isArray(value) && !run?.input)
-      s.windows.set(op.params.appHandle, (value as { windowId: string, isOnScreen: boolean, onCurrentSpace: boolean | null }[])
+    if ((op.method === 'listWindows' || win && op.method === 'getState') && Array.isArray(rows) && !run?.input && !refreshing?.has(exec.parent.token))
+      s.windows.set(op.params.appHandle, (rows as { windowId: string, isOnScreen: boolean, onCurrentSpace: boolean | null }[])
         .filter(w => w.isOnScreen && w.onCurrentSpace !== false).map(w => w.windowId))
     if (op.method === 'getApp' && value && typeof value === 'object' && 'appHandle' in value && typeof value.appHandle === 'string') {
       // An alias, file name or path finds the app, but only its pid, id or name matches it again later.
