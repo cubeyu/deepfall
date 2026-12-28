@@ -4,6 +4,19 @@
 
 What changed for people using Deepfall, newest first. The date under each heading is the release date (UTC), and the link next to it is that release's page with its installers. Versions before 0.14.0 are on the [releases page](https://github.com/kingcharleslzy-ai/deepfall/releases).
 
+## What's new in 0.26.0
+
+<sub>2026-12-28 · [v0.26.0](https://github.com/kingcharleslzy-ai/deepfall/releases/tag/v0.26.0)</sub>
+
+- **Everyday tasks are faster on the Mac.** DeepSeek now defaults to Auto: it thinks through the first step of each task, then acts directly. If the task runs long or gets stuck, it thinks through every remaining step. If you’ve already chosen a thinking level, your choice stays in place. Otherwise, you’ll get Auto when you update. On Windows, the default changes from Off to Auto. To change it, go to Settings › Experience on Mac or Settings › Model on Windows. Only the built-in DeepSeek option offers Auto. GPT, Gemini and Kimi still default to Low.
+- **Fewer clicks for file tasks.** Deepfall now uses commands to organize, rename, zip or batch-edit files and a text editing tool for individual changes. Files you’re working on stay in the app. We ran five of these tasks on 0.26.0 and 0.25.0, once or twice each: organizing a folder, editing one detail in a text file, zipping, unzipping, and replacing text in several files before renaming them. Total time fell from 143 to 43 seconds on one Windows PC and from 144 to 67 seconds on one Mac virtual machine. Times vary by computer and network.
+- **No more repeated requests to work in other folders.** Commands and text edits use the permission you already gave Deepfall. It still won’t open or control apps on your blocklist, and if your system asks for folder access, you decide.
+- **Quicker access to pop-ups on Windows.** When a pop-up, confirmation dialog or menu appears, Deepfall reads its contents directly without having to find it again. If several windows open at once and the target is unclear, Deepfall lists them first.
+- **Deepfall checks the window before it starts.** With a built-in model, each new instruction can send the text and a screenshot of the window in front of you to your chosen model, even if you didn’t mention the screen. If you name a running app, Deepfall looks there. For a follow-up, it prefers the app it last worked in. It skips apps on your blocklist.
+- **A word that happens to be an app’s name no longer launches it.** For example, “Find my invoices on the desktop” no longer opens Find My on your Mac.
+- **A garbled Chinese filename doesn’t mean a damaged file.** When a command shows garbled text, Deepfall reminds the AI to try another encoding instead of trying to repair the file.
+- **Fixed an occasional six-second delay on Windows** when Deepfall read the whole window again after an edit.
+
 ## What's new in 0.25.0
 
 <sub>2026-12-27 · [v0.25.0](https://github.com/kingcharleslzy-ai/deepfall/releases/tag/v0.25.0)</sub>
