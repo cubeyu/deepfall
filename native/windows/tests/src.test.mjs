@@ -35,9 +35,9 @@ const ctx = () => ({ get: () => undefined, logger: { warn() {}, info() {} }, eff
 
 test('Windows tools: no Apple tools, no office engine, PowerShell in the foreground', async () => {
   const win = await load('control', 'win32')
-  assert.deepEqual([...win.open].sort(), ['pwsh', 'read', 'read_image', 'web_fetch', 'web_search'])
+  assert.deepEqual([...win.open].sort(), ['edit', 'pwsh', 'read', 'read_image', 'web_fetch', 'web_search'])
   const mac = await load('control', 'darwin')
-  assert.equal(mac.open.size, 11)
+  assert.equal(mac.open.size, 12)
   assert.ok(mac.open.has('apple_schedule') && mac.open.has('apple_wallpaper') && mac.open.has('bash'))
   Object.defineProperty(process, 'platform', { value: real })
 })

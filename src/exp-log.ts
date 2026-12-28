@@ -101,13 +101,13 @@ export function installExpLog(ctx: Context, submit: (text: string) => void) {
     const code = result.isError ? (result as any).error?.info?.code ?? 'ERROR' : undefined
     // Root: the program's own error; refresh and scan failures are logged apart.
     if (!exec.parent) {
-      // bash: the requested sandbox mode (an enum) and whether DSH reported a sandbox denial.
+      // Shell and edit: the requested sandbox mode (an enum) and whether DSH reported a sandbox denial.
       const mode = (exec.arguments as { sandbox_permissions?: unknown } | undefined)?.sandbox_permissions
-      const bash = exec.name === 'bash' ? { escalate: mode === undefined ? undefined : mode === 'workspace-write' || mode === 'danger-full-access' ? mode : 'other',
+      const sandbox = /^(bash|pwsh|edit)$/.test(exec.name) ? { escalate: mode === undefined ? undefined : mode === 'workspace-write' || mode === 'danger-full-access' ? mode : 'other',
         denied: result.content.some(c => c.type === 'text' && c.text.includes('[sandbox: file access denied')) } : {}
       // The failure's enum word from DSH's own prefix (timeout, exception, abort…), never its text.
       const failKind = result.isError ? /^code run failed \(([a-z-]+)\)/.exec(String((result as any).error?.message))?.[1] : undefined
-      expLog('tool', { name: exec.name, ms, programError: result.isError, errorCode: code, failKind, ...bash })
+      expLog('tool', { name: exec.name, ms, programError: result.isError, errorCode: code, failKind, ...sandbox })
       return
     }
     if (exec.name !== 'cua') return

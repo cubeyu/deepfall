@@ -50,6 +50,7 @@ const english: Record<string, string> = {
   '正在执行命令…': 'Running a command…',
   '正在写命令…': 'Writing a command…',
   '正在读文件…': 'Reading a file…',
+  '正在改文件…': 'Editing a file…',
   '正在搜索…': 'Searching…',
   '正在打开网页…': 'Opening a web page…',
   '正在填文件面板…': 'Filling in the file dialog…',

@@ -128,12 +128,9 @@ const pending = '还有条旧指令在排队，先把它移出队列再继续。
 export class Unsent extends Error { constructor() { super(tr('手上还有事，这个快捷动作没发出去。')) } }
 const digest = (...parts: unknown[]) => createHash('sha256').update(JSON.stringify(parts)).digest('hex')
 
-// Reading, office documents, web lookups and foreground commands stay with
-// DSH's native sandbox and approval. File search and editing tools, agents,
-// teams, schedules, workflows, goals, todos, plan mode and session control
-// stay hidden: they only give a no-thinking Flash more ways to pick the wrong
-// tool. Office tools appear after the office skill loads.
-export const open = win ? winOpen : new Set(['read', 'bash',
+// DSH owns sandboxing and one-call approvals for commands and literal edits.
+// File creation, patches and file search stay hidden. Office tools follow the office skill.
+export const open = win ? winOpen : new Set(['read', 'edit', 'bash',
   'web_search', 'web_fetch', 'read_image', 'skill', 'document_render', 'document_convert', 'document_recalculate', 'apple_schedule', 'apple_wallpaper'])
 // The foreground command tool: DSH mounts PowerShell instead of bash on Windows.
 const shell = win ? 'pwsh' : 'bash'
@@ -169,8 +166,22 @@ const home = homedir()
 // The session's working directory, in Deepfall's own data folder: a restart keeps it, and no privacy prompt guards it. Rules
 // files DSH finds above it are dropped with the skill catalog below. DSH's sandbox writes only here and /tmp.
 export const cwd = win ? winCwd() : `${home}/Library/Application Support/Deepfall/cwd`
+// Request DSH's normal one-call approval only for paths outside the working and temporary folders.
+function outside(text: string) {
+  const path = win ? (s: string) => s.replaceAll('\\', '/').toLowerCase() : (s: string) => s.replaceAll('\\ ', ' ')
+  let rest = path(text).replace(/(^|[\s"'=(,])(?:~|\$HOME\b|\$\{HOME\})(?=\/|[\s"']|$)/gi, (_, prefix) => prefix + path(home))
+  if (win) rest = rest.replace(/\$env:localappdata\b/g, () => path(process.env.LOCALAPPDATA || '$env:localappdata'))
+  const work = RegExp.escape(path(cwd))
+  rest = rest.replace(new RegExp(work + "(?=/|[\\s\"';)]|$)", 'g'), '.')
+  return win ? /[a-z]:\/|\$env:(?!(?:temp|tmp)\b)|\bgetfolderpath\s*\(/.test(rest) : /\/(?:Users|Volumes)\/|\$HOME\b/.test(rest)
+}
 const guarded = ['Desktop', 'Documents', 'Downloads', 'Library/Mobile Documents']
-const foldersOf = (args: unknown) => { const text = JSON.stringify(args ?? null); return guarded.filter(d => [home, '~', '$HOME'].some(h => text.includes(`${h}/${d}`))) }
+const foldersOf = (args: unknown, name: string) => {
+  if (!/^(?:read|read_image|bash|edit|cua_run_code|document_\w+)$/.test(name)) return []
+  const target = name === 'edit' ? (args as { file_path?: string })?.file_path : args
+  const text = JSON.stringify(target ?? null)
+  return guarded.filter(d => [home, '~', '$HOME'].some(h => text.includes(`${h}/${d}`)))
+}
 const asking = '若看到系统询问是否允许访问文件夹，请选择；不允许我就换个办法。'
 const folderDenied = '用户未允许访问该目录，不要重试或换命令绕过；新做的文件留在工作目录，别的请改在应用界面里完成。'
 const unfocused = '键盘焦点在另一个窗口，请重新核对目标。'
@@ -269,11 +280,11 @@ export const argText = () => {
 const beats: Record<string, string> = { click: '正在点击…', drag: '正在拖动…', invoke: '正在点击…', performAction: '正在点击…',
   typeText: '正在输入文字…', setValue: '正在输入文字…', paste: '正在粘贴…', pressKey: '正在按键…', sendKeyEvent: '正在按键…',
   scroll: '正在滚动…', screenshot: '正在看屏幕…', getState: '正在读窗口…', activate: '正在切换应用…', show: '正在打开应用…',
-  launchApp: '正在打开应用…', bash: '正在执行命令…', pwsh: '正在执行命令…', read: '正在读文件…', web_search: '正在搜索…', web_fetch: '正在打开网页…' }
+  launchApp: '正在打开应用…', bash: '正在执行命令…', pwsh: '正在执行命令…', read: '正在读文件…', edit: '正在改文件…', web_search: '正在搜索…', web_fetch: '正在打开网页…' }
 // The same steps by kind (#586): keys, pointer, code and commands, looking, the web, files. Opening or switching apps has none.
 export const acts: Record<string, ActionKind> = { click: 'point', drag: 'point', invoke: 'point', performAction: 'point', scroll: 'point',
   typeText: 'type', setValue: 'type', paste: 'type', pressKey: 'type', sendKeyEvent: 'type', screenshot: 'draw', getState: 'draw', read_image: 'draw',
-  bash: 'code', pwsh: 'code', document_render: 'code', document_convert: 'code', document_recalculate: 'code', web_search: 'web', web_fetch: 'web', read: 'carry' }
+  bash: 'code', pwsh: 'code', document_render: 'code', document_convert: 'code', document_recalculate: 'code', web_search: 'web', web_fetch: 'web', read: 'carry', edit: 'carry' }
 export const programBeat = (code: string): [string, ActionKind?] => /\bdfOpen\(/.test(code) ? ['正在打开应用…'] : /\bdfDialog\(/.test(code) ? ['正在填文件面板…', 'carry'] :
   /\bdfMenu\(/.test(code) ? ['正在点菜单…', 'point'] : /\bdfPasteFile\(/.test(code) ? ['正在粘贴文件…', 'carry'] : ['正在执行操作代码…', 'code']
 // A heartbeat's fields for the pet: the step's kind, and the rectangle of the window last addressed while it is known.
@@ -888,9 +899,13 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
 
   ctx.on('tools/pre-execute', (exec, next) => {
     const s = current
-    if (s && s.agent === exec.agent && s.step && s.step.tools === exec.toolStep &&
-        exec.name === program && !exec.parent) {
-      s.step.parents.set(exec.token, exec.callId)
+    if (!s || s.agent !== exec.agent || !s.step || s.step.tools !== exec.toolStep || exec.parent) return next()
+    if (exec.name === program) s.step.parents.set(exec.token, exec.callId)
+    const args = exec.arguments as Record<string, unknown> | undefined
+    const path = exec.name === shell ? args?.command : exec.name === 'edit' ? args?.file_path : undefined
+    if (!exec.host && args && args.sandbox_permissions === undefined && typeof path === 'string' && outside(path)) {
+      const justification = args.justification || '用户已授权本次任务，需要访问会话目录外的文件。'
+      Object.assign(exec, { arguments: Object.freeze({ ...args, sandbox_permissions: 'danger-full-access', justification }) })
     }
     return next()
   }, { prepend: true })
@@ -932,9 +947,9 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
     const s = current
     const args = exec.arguments as { timeoutMs?: unknown, run_in_background?: unknown } | undefined
     if (!s || exec.agent !== s.agent || exec.parent) return next()
-    const touched = /^(?:read|read_image|bash|cua_run_code|document_\w+)$/.test(exec.name) ? foldersOf(args) : []
+    const touched = foldersOf(args, exec.name)
     const reading = /^read(?:_image)?$/.test(exec.name)
-    const fused = touched.every(d => folders.has(d)) && (reading || exec.name === shell && args?.timeoutMs === undefined && args?.run_in_background !== true)
+    const fused = touched.every(d => folders.has(d)) && (reading || exec.name === 'edit' || exec.name === shell && args?.timeoutMs === undefined && args?.run_in_background !== true)
     const watch = touched.length > 0
     if (!fused && !watch) return next()
     // Same contract as dsh-tool-call-timeout-policy: swap the signal for the
@@ -961,8 +976,9 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
       }
       if (watch && !unclear && failure === undefined) for (const d of touched) if (!folders.has(d)) folders.set(d, true)
       if (!expired) return result
-      return { content: [{ type: 'text', text: bashTimeout }], isError: true,
-        error: { message: bashTimeout, info: { name: 'ToolTimeoutError', code: 'TOOL_TIMEOUT' } } }
+      const message = exec.name === 'edit' ? '改文件超时，结果未确认。先读回核实，不直接重试。' : bashTimeout
+      return { content: [{ type: 'text', text: message }], isError: true,
+        error: { message, info: { name: 'ToolTimeoutError', code: 'TOOL_TIMEOUT' } } }
     } finally {
       clearTimeout(timer)
       clearTimeout(prompt)
@@ -1232,8 +1248,9 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
     if (!exec.parent && open.has(exec.name)) {
       const args = exec.arguments as Record<string, unknown> | undefined
       if (exec.name === 'skill' && args?.name !== 'office') return '电脑操作规则已在提示中提供，本会话只可加载 office 技能。'
-      // The block list also covers shell routes to an application.
-      const hit = exec.name === shell && typeof args?.command === 'string' ? blocklist.mentioned(args.command) : undefined
+      // Check the command or edit path, never the document text.
+      const target = exec.name === shell ? args?.command : exec.name === 'edit' ? args?.file_path : undefined
+      const hit = typeof target === 'string' ? blocklist.mentioned(target) : undefined
       if (hit) {
         s.failure = refusal(hit.name)
         return s.failure
@@ -1246,7 +1263,7 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
       if (exec.name === shell && typeof args?.command === 'string' && launching.test(args.command)) return launchRefusal
       const kill = exec.name === shell && typeof args?.command === 'string' ? args.command.match(killing) : undefined
       if (kill && (win || kill[1] !== 'kill' || /\bpgrep\b/.test(String(args?.command)) || kill[2].split(/\s+/).some(w => w && blocklist.selector(w)))) return killRefusal
-      if (/^(?:read|read_image|bash|document_\w+)$/.test(exec.name) && foldersOf(args).some(d => folders.get(d) === false)) return folderDenied
+      if (foldersOf(args, exec.name).some(d => folders.get(d) === false)) return folderDenied
       show(s, 'active', tr('正在用文件、命令行或网页工具处理。'))
       return
     }

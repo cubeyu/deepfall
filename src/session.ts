@@ -5,7 +5,8 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-agent-default-model'
 import type {} from '@deepseek-ai/cordis-plugin-loader'
 import type {} from '@deepseek-ai/dsh-session-title'
-import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
+import type {} from '@deepseek-ai/dsh-fs'
+import type { ToolDefinition, ToolRunContext } from '@deepseek-ai/dsh-tools'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { buildSessionHeader, checkSessionLog, type SessionId } from '@deepseek-ai/dsh-session'
 import { ArraySessionData } from '@deepseek-ai/dsh-session-data'
@@ -28,10 +29,10 @@ const kept = new Set(['harness:identity', persona, 'computer-use:dsh-cua', 'flas
 const contexts = new Set(['working-directory:current', 'sandbox:policy', 'approval:policy'])
 // No preset: the official parts this panel needs, taken by name from the host
 // loader (the copies DSH already runs, never bundled). No rules files,
-// persona, skill folders, agents, schedules or plugin tools; file tools only read.
+// persona, skill folders, agents, schedules or plugin tools; file tools only read and edit.
 // Commands run in the foreground only: no job tools, and bash offers no run_in_background
 // even where the host has a job service.
-const parts: [string, object?][] = [['tool-bash', { enableRunInBackground: false }], ['tool-fs', { write: false, edit: false }],
+const parts: [string, object?][] = [['tool-bash', { enableRunInBackground: false }], ['tool-fs', { write: false, edit: true, applyPatch: false }],
   ['tool-web', { fetch: true, searchTimeoutMs: 60000 }], ['tool-skill'], ['tool-document']]
 // Windows: PowerShell in the bash slot; no skill or document tools without the office engine.
 if (win) parts.splice(0, parts.length, ['tool-pwsh', { enableRunInBackground: false }], parts[1]!, parts[2]!)
@@ -82,6 +83,17 @@ export async function openPanelSession(ctx: Context, own: ToolDefinition[] = [],
       // A teaching session mounts no shell, file, web, skill or document tool and none of its own: the program only.
       await load(agentCtx, teach ? [] : parts.map(([name, config]) => name === 'tool-web' ? [name, { ...config, search }] : [name, config]))
       await load(agentCtx.isolate('compaction').isolate('toolResultPruner'), compaction)
+      // Inside the watched edit, after approval, on the exact target DSH resolved.
+      if (!teach) agentCtx.on('fs/edit-intent', async (target, actor, next) => {
+        const call = actor as ToolRunContext | undefined
+        if (call?.agent?.session.id !== id || call.host || call.name !== 'edit') return next()
+        const text = await agentCtx.get('fs')!.readBytes(target, call.signal, Number.MAX_SAFE_INTEGER)
+          .then(b => b.includes(0) ? '' : new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(b))
+          .catch(e => e.cause?.code === 'EPERM' ? Promise.reject(e.cause) : '')
+        if (text.startsWith('\uFEFF')) throw Error('这个文件开头带 BOM，edit 会把它去掉。改用命令改，并保住 BOM 和换行。')
+        if (!text.slice(0, 4096).includes('\n') && text.includes('\r\n')) throw Error('edit 会把这个文件的换行改掉。改用命令改，并保住原来的换行。')
+        return next()
+      })
       // Host-level tools (MCP servers, other plugins), also ones that connect
       // later, stay out; this session's own tools and cua_run_code remain.
       agentCtx.tools.restrict({ allow: [] })

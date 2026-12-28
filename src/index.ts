@@ -15,7 +15,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { isAbsolute, join } from 'node:path'
+import { dirname, isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { askTrial, checkRoutes, complaint, connected, custom, guardAddress, installSettings, level, prepare, thinkingLevels, trial, unconnected, unread, using, vendorOf, vendors, type Fault, type Left, type Thinking, type Vendor } from './model.ts'
 import { installPanel, ownBuild } from './panel.ts'
@@ -286,7 +286,13 @@ export function apply(ctx: Context) {
   }
 
   const office = existsSync(officePython)
-  const rules = guidance(office)
+  if (!win) {
+    process.env.LC_CTYPE ??= 'UTF-8'
+    if (office) process.env.PATH = [dirname(officePython), process.env.PATH].filter(Boolean).join(':')
+  }
+  const noPython = !win && !office && process.env.DEVELOPER_DIR === '/Library/Developer/CommandLineTools' &&
+    !existsSync(join(process.env.DEVELOPER_DIR, 'usr/bin/python3')) && !process.env.PATH?.split(':').some(d => d !== '/usr/bin' && existsSync(join(d, 'python3')))
+  const rules = guidance(office, noPython)
   const told = (text: string) => tongue() === 'en' ? spoken.reduce((all, [zh, en]) => all.replace(zh, en), text) : text
   ctx.systemPrompt.section({
     name: 'flash-control:desktop', order: ctx.systemPrompt.getSectionOrder('TOOL_COMPUTER_USE') + 1,

@@ -10,9 +10,9 @@ export const dataDir = () => process.env.DEEPFALL_DATA || join(process.env.LOCAL
 export const voiceDir = () => join(dataDir(), 'tmp-voice')
 export const winCwd = () => join(dataDir(), 'cwd')
 
-// No office engine and no Apple services: reading, PowerShell in the
+// No office engine and no Apple services: reading, editing, PowerShell in the
 // foreground and the web. cua_run_code is added by DSH.
-export const winOpen = new Set(['read', 'pwsh', 'web_search', 'web_fetch', 'read_image'])
+export const winOpen = new Set(['read', 'edit', 'pwsh', 'web_search', 'web_fetch', 'read_image'])
 
 // PowerShell routes around the app gate: COM or SendKeys scripting, starting an
 // app, and ending any process (always refused on Windows).
