@@ -60,7 +60,8 @@ type Click = { win: string, x: number, y: number }
 type Run = { last?: Target, seen?: Target, extra?: string, n: number, input: number, shot: number, sent: number, tree?: string, read?: Target,
   click?: Click, shotOf?: string, snap?: boolean, unpasted?: boolean,
   scrolls?: { target: string, count: number }, pixel?: boolean, shown?: ContentBlock[],
-  shots?: (Required<Target> & { id: string, n: number })[], refresh?: (content: readonly ContentBlock[]) => Promise<void> }
+  shots?: (Required<Target> & { id: string, n: number })[], trees?: Required<Target>[],
+  refresh?: (content: readonly ContentBlock[]) => Promise<void> }
 type Control = {
   auto?: { requests: number, reason?: 'stall' | 'limit' }
   agent: Agent
@@ -307,7 +308,7 @@ const macRefresh = String.raw`
   let target = windowId ? await app.getWindow(windowId) : app
   // Read until two diffs in a row agree, at most cap ms. A window of the same app that appears
   // meanwhile (a form, a panel) is read instead. One changed diff is the whole change since the action.
-  let added, diff, bare, closed, moves = 0
+  let reported, diff, bare, closed, moves = 0
   const look = () => target.getAccessibilityTree({ showDiff: true, maxElements: 400 }), say = v => { if (closed) inspect(closed); return inspect(v) }
   // The window just used, a menu or a dialog, is gone once the whole list, hidden windows and other Spaces included, lacks it.
   const swap = async all => {
@@ -320,16 +321,17 @@ const macRefresh = String.raw`
   const back = () => bare && !closed && app.getWindow(windowId).then(w => w.getAccessibilityTree()).catch(() => {})
   const settled = await dfSettle(async i => {
     const all = await app.getWindows(), wins = all.filter(w => w.isOnScreen && w.onCurrentSpace !== false)
-    added = arrivals(wins)
+    const added = arrivals(wins)
     await swap(all)
-    if (added.length || failed) return true
+    if (added.length) reported = await report(app, added)
+    if (reported || failed) return true
     let d = await look().catch(async e => { if (await swap(await app.getWindows())) return look(); throw e })
     if (whole && windowId && !bare && !d.trim()) { bare = true; target = app; d = await look() }
     const quiet = /^There has been no change/.test(d)
     if (!quiet) { moves++; diff = d }
     return i > 0 && quiet && !(bare && !moves && !closed)
-  }, cap).finally(back)
-  if (added.length) return report(app, added)
+  }, cap).finally(() => !reported && back())
+  if (reported) return
   if (!failed) {
     if (pixel && windowId && (pixel > 1 || !moves)) try { const shot = await (bare && !closed ? await app.getWindow(windowId) : target).getScreenshot(); inspect(note); return say(shot) } catch {}
     if (!moves && !closed) return inspect(read ? "程序读取之后画面没有再变化。" : "画面未变化：动作后控件树与动作前相同。")
@@ -359,10 +361,13 @@ await (async ({ selector, appHandle, windowId, limit, failed, pixel, note, liste
   }
   const title = w => "新窗口 " + w.windowId + "「" + w.title.slice(0, 60) + "」"
   const report = async (app, added) => {
+    let sent = false
     for (const w of added) try {
       const tree = await (await app.getWindow(w.windowId)).getAccessibilityTree({ maxElements: 400 })
       inspect(title(w) + "：\n" + dfBrief(${win ? 'JSON.parse(tree).tree' : 'tree'}, [], limit))
+      sent = true
     } catch { cache[appHandle] = cache[appHandle].filter(id => id !== w.windowId) }
+    return sent
   }${win ? winPick(used) : macRefresh}
 })(${JSON.stringify({ selector, appHandle, windowId, limit: refreshLimit, failed, pixel, note: shotNote, listed, read, cap: settleLimit, only, shown })})
 `
@@ -1083,6 +1088,7 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
           step.tools !== exec.toolStep || step.localId === exec.callId || s.failure || s.view.phase !== 'active' ||
           !exec.definition || s.teach) return
       const shots = run.shots?.filter(t => t.appHandle === target.appHandle && content.some(c => c.type === 'image' && c.attachment.attachmentId === t.id)) ?? []
+      const seen = [...shots, ...run.trees ?? []].filter(t => t.appHandle === target.appHandle).map(t => t.windowId)
       const only = !failed && (!run.last || shots.some(t => t.n > run.input && t.windowId === target.windowId))
       const pixel = !failed && !only && run.pixel && target.windowId
       const read = run.read?.appHandle === target.appHandle && run.read.windowId === target.windowId
@@ -1091,7 +1097,7 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
       try {
         refreshing?.set(exec.token, new Set())
         const value = await exec.definition.execute({ code: refresh(selector, target.appHandle, target.windowId, failed,
-          pixel ? s.progress?.drawn?.has(digest(target.appHandle, target.windowId)) ? 2 : 1 : 0, s.windows.get(target.appHandle), read, used, only, shots.map(t => t.windowId)),
+          pixel ? s.progress?.drawn?.has(digest(target.appHandle, target.windowId)) ? 2 : 1 : 0, s.windows.get(target.appHandle), read, used, only, seen),
           description: failed ? '读取报错后的窗口摘要' : '读取操作后的窗口变化' }, exec as ToolRunContext) as { logs?: unknown }
         if (win) s.windows.delete(target.appHandle) // The sandbox now holds the last list for the next action.
         const text = Array.isArray(value?.logs) ? value.logs.join('').trim() : ''
@@ -1437,6 +1443,7 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
       // A menu or drop-down list takes plain keys while the focus stays on the window it opened from, the last one read here; a
       // real dialog takes the focus. The popup has no title and no window buttons, and is no sheet.
       const { windows, tree } = (state ?? {}) as { windows?: { windowId: string, title: string }[], tree?: string }, last = s.focus.get(op.params.appHandle)
+      if (run && tree?.trim() && op.params.windowId) (run.trees ??= []).push({ appHandle: op.params.appHandle, windowId: op.params.windowId })
       const popup = !win && windows?.find(w => w.windowId === op.params.windowId)?.title === '' && !/\bAX(?:Sheet|CloseButton)\b/.test(tree ?? '') &&
         (!last?.windowId || last.windowId === focusedWindowId || !!last.popup)
       s.focus.set(op.params.appHandle, { windowId: op.params.windowId, focusedWindowId, popup, menus })

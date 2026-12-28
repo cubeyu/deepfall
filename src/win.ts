@@ -69,20 +69,23 @@ export const winPick = (used: string[] = []) => String.raw`
     if (fresh.length > 1) {
       // Leave the focused window's numbered snapshot current.
       const focus = original && await look(original).then(v => v.focus, () => undefined)
-      return stop = fresh.sort((a, b) => Number(a.windowId === focus) - Number(b.windowId === focus))
+      if (await report(app, fresh.sort((a, b) => Number(a.windowId === focus) - Number(b.windowId === focus)))) return stop = true
     }
-    added = fresh[0]
+    added = fresh.length === 1 ? fresh[0] : undefined
     const id = added?.windowId ?? original
     if (!id) throw Error("no window to read")
     const last = current
     try { current = await look(id) } catch (e) {
       if (retry && !(await app.getWindows()).some(w => w.windowId === id)) return observe(false)
-      throw e
+      if (!added || !original) throw e
+      cache[appHandle] = on.filter(w => w !== id)
+      added = undefined
+      current = await look(original)
     }
     return failed || current.id === last?.id && current.text === last.text
   }
   const settled = await dfSettle(() => observe(true), cap)
-  if (stop) return Array.isArray(stop) ? report(app, stop) : inspect(stop)
+  if (stop) return stop === true ? undefined : inspect(stop)
   const { tree, text, cut, partial, focus } = current
   const before = baselines.get(current.id), original = !added && !closed
   const same = text === before?.text
