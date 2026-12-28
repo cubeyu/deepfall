@@ -982,7 +982,10 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
     if (fused) exec.signal = AbortSignal.any([upstream, fuse.signal])
     try {
       // An open the system holds ignores the signal, so a read is left behind instead of waited for.
-      const result = await (reading ? Promise.race([next(), new Promise<undefined>(ok => fuse.signal.addEventListener('abort', () => ok(undefined)))]) : next())
+      const signal = exec.signal
+      const result = await (reading ? Promise.race([next(), new Promise<undefined>(ok => signal.aborted ? ok(undefined) :
+        signal.addEventListener('abort', () => ok(undefined), { once: true }))]) : next())
+      if (!result) upstream.throwIfAborted()
       if (!result) return { content: [{ type: 'text', text: readTimeout }], isError: true, error: { message: readTimeout, info: { name: 'ToolTimeoutError', code: 'TOOL_TIMEOUT' } } }
       const expired = fuse.signal.aborted && !upstream.aborted
       // A refusal is the system's EPERM on a failed call: not a cancel, a timeout, a sandbox write
