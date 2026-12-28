@@ -35,8 +35,8 @@ export const program = 'cua_run_code'
 export const noWindow = 'resolve window ID failed with error -25201'
 
 const incomplete = String.raw`/^\s*(Accessibility tree truncated|Window discovery incomplete|\[(Child list incomplete|One child could not be read))/m`
-const mentioned = (head: string, name: string, pc: boolean) => name.length > 1 && (pc || /\p{Script=Han}/u.test(name)
-  ? head.toLowerCase().includes(name.toLowerCase()) : head.includes(name) && new RegExp('(?<![a-zA-Z0-9])' + RegExp.escape(name) + '(?![a-zA-Z0-9])').test(head))
+const mentioned = (head: string, name: string, pc: boolean, fold = true) => name.length > 1 && head.toLowerCase().includes(name.toLowerCase())
+  && (pc || /\p{Script=Han}/u.test(name) || new RegExp('(?<![a-zA-Z0-9])' + RegExp.escape(name) + '(?![a-zA-Z0-9])', fold ? 'i' : '').test(head))
 
 const windowTargets = String.raw`
   const windows = (await app.getWindows()).filter(w => w.isOnScreen && w.onCurrentSpace !== false)
@@ -436,7 +436,8 @@ export function discover(text: string, names: ReadonlyMap<string, string>, front
   const all = new Map(names)
   if (!win && catalog) for (const app of catalog()) for (const name of [app.name, ...app.aliases])
     all.set(name, (all.get(name) ?? app.id) === app.id ? app.id : '')
-  const aliases = [...all].filter(([name, id]) => id && mentioned(head, name, win))
+  const fold = /\p{Script=Han}/u.test(text)
+  const aliases = [...all].filter(([name, id]) => id && mentioned(head, name, win, fold))
   // Generic words from the request: quoted text, codes such as order numbers, short phrases.
   const words = [...new Set([...text.matchAll(/[“"「『‘]([^”"」』’]{1,40})[”"」』’]/gu)].map(m => m[1])
     .concat(text.match(/[A-Za-z0-9][\w.-]{2,}/g) ?? [], text.split(/[\s，,。；;：:、！!？?“”"「」『』‘’'（）()]+|的|和|与|把|将|并|再|然后/u)
