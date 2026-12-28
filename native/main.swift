@@ -627,7 +627,6 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         setup.tryPrompt = { [weak self] text in self?.tryPrompt(text) }
         onboarding.finished = { [weak self] in self?.say(tr("按 {快捷键} 就能叫我，随时开始", ["快捷键": self?.shortcut ?? ""])) }
         onboarding.restart = { [weak self] in self?.restart() }
-        onboarding.office = settings
         // This instance always runs on the host's pipe (see the end of this file).
         // An upgrade over a version without the onboarding has the login item and
         // no onboarding ever begun; it skips the onboarding only once the host
@@ -1649,6 +1648,7 @@ final class Deepfall: NSObject, NSApplicationDelegate {
             }
         case "animations": animations = data["on"] as? Bool; return
         case "state":
+            if onboarding.setup.host.isEmpty { settings.autoOffice() }
             onboarding.setup.host = data
             if OnboardingFlow.done, !checkedFrame, data["cua"] as? Bool == true, free, !busy {
                 checkedFrame = true
@@ -1807,6 +1807,9 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         // With the pet on screen, a bar that has just run out of things to show goes away and the pet stays alone.
         let empty = !panel.editing && input.string.isEmpty && voice == nil && !awaitingPermission && pending == nil && queue.isEmpty && !working && !submitted
             && phase != "paused" && !showReply && !finished && card == nil && !guide.shown && notice.isEmpty && recorder == nil && memoSaving == nil
+        if settings.officePending, empty, free, !busy, !holding, OnboardingFlow.done {
+            DispatchQueue.main.async { [weak self] in self?.settings.settleOffice() }
+        }
         if mascot != nil, empty, !wasEmpty { hidden = true }
         wasEmpty = empty
         mascot?.hold(!hidden)

@@ -33,7 +33,7 @@
   <sub>“Find 2-bedrooms under $2,500, cheapest first. Put the top three in a new TextEdit document.”<br>One request, two apps. Real recording, sped up 5×; the listings are made up.</sub>
 </p>
 
-- **It does the clicking and typing for you.** Ask in one sentence. Deepfall works in Chrome, Word, Finder and your other desktop apps, then checks the result. With an optional add-on it also edits Word, Excel and PowerPoint files directly, and reads, merges and creates PDFs.
+- **It does the clicking and typing for you.** Ask in one sentence. Deepfall works in Chrome, Word, Finder and your other desktop apps, then checks the result. It also edits Word, Excel and PowerPoint files directly and reads, merges and creates PDFs. This support installs in the background by default. You can remove it in Settings at any time.
 - **You see every step.** The panel shows what it is doing right now, with the step number and the time. Click the small arrow to watch the code it writes.
 - **You can stop it or change your mind at any time.** Say one more sentence and it carries on with the change. Say “stop” or click **Stop** and it stops.
 - **Deepfall usually leaves your mouse alone.** You can keep using other apps while it works. Click or type in the app Deepfall is using and it pauses right away. It resumes after 3 idle seconds. If a background click fails, Deepfall brings the window to the front and tries again. It only borrows your mouse and keyboard if that fails too. The panel tells you when. Move the mouse and it pauses. You can turn this off in Settings › Experience.
@@ -119,7 +119,7 @@ In mainland China it installs without a proxy: it downloads from the official so
 
 1. Open the [latest release page](https://github.com/kingcharleslzy-ai/deepfall/releases/latest) and download `Deepfall-<version>.dmg`. It is signed with an Apple Developer ID and notarized by Apple, so Gatekeeper opens it without a warning.
 2. Open the `.dmg`, drag `Deepfall` into Applications and double-click it.
-3. Follow the setup. It installs the background service, which takes 1–5 minutes depending on your network, and connects a model with an invite code or your own key. Then it walks you through the permissions, lets you pick the shortcut, offers the optional “Edit Office files in place” and ends with a test run.
+3. Follow the setup. It installs the background service, which takes 1–5 minutes depending on your network, and connects a model with an invite code or your own key. Then it walks you through the permissions, lets you pick the shortcut and ends with a test run.
 
 Already have Deepfall? See [Upgrading from an earlier version](#upgrading-from-an-earlier-version).
 
@@ -147,9 +147,9 @@ For 64-bit (x64) PCs with Windows 10 or 11. It installs for the current user onl
 
 The first time it opens, it downloads about 173 MB, usually in a few minutes: the Node.js runtime and DeepSeek's official background engine, at the versions this release was tested with. The Model page in Settings shows the progress and can cancel it. After a dropped connection, press **Retry** to carry on where it stopped. You can save your key meanwhile.
 
-Both live in `%LOCALAPPDATA%\Deepfall\Runtime`, and the portable build shares them. Upgrading Deepfall downloads nothing again while the engine stays the same; when the engine moves on, the new one is installed first and the old set is then removed by itself. Uninstalling Deepfall leaves that folder; delete it by hand (about 630 MB) if you no longer need it. The portable build never adds itself to startup.
+Both live in `%LOCALAPPDATA%\Deepfall\Runtime`, and the portable build shares them. Upgrading Deepfall downloads nothing again while the engine stays the same; when the engine moves on, the new one is installed first and the old set is then removed by itself. Uninstalling Deepfall leaves that folder; delete it by hand (about 630 MB) if you no longer need it. Uninstalling Deepfall also leaves Office support in place. You can remove it first under Settings › Experience. The portable build never adds itself to startup.
 
-How it differs from the Mac: there is no office document conversion engine (“Edit Office files in place” still installs in one click, and Deepfall can always work in the windows of your office apps), the command line is PowerShell, and keys are kept in Windows Credential Manager.
+How it differs from the Mac: there is no office document conversion engine (“Edit Office files in place” still installs automatically in the background, and Deepfall can always work in the windows of your office apps), the command line is PowerShell, and keys are kept in Windows Credential Manager.
 
 ### Got an invite code?
 
@@ -286,13 +286,13 @@ macOS (`launchd`) starts Deepfall's background process at login, through the sig
 | `deepfall status` | Shows whether the background process, the panel and the computer-use helper are running |
 | `deepfall start` / `deepfall stop` | Starts or stops the background process |
 | `deepfall uninstall` | Removes the login item |
-| `deepfall uninstall --all` | Full uninstall: stops the background process, removes the login item, Deepfall's data folder, the optional office extension and its own keychain item. Your everyday DSH is left alone |
+| `deepfall uninstall --all` | Full uninstall: stops the background process, removes the login item, Deepfall's data folder, the office extension and its own keychain item. Your everyday DSH is left alone |
 
 These answer in the language Deepfall is set to; put `DEEPFALL_LANG=en` or `DEEPFALL_LANG=zh` in front to pick the other.
 
 **Uninstall**　The easiest way is Settings › About & uninstall › **Uninstall everything…**: it stops the background process, removes the login item, Deepfall's data, the office extension and its own keychain item, and moves the app to the Trash. From the command line, run `deepfall uninstall --all`, then drag `Deepfall.app` to the Trash.
 
-**Batch edits to office files (optional)**　Click Install next to “Edit Office files in place” under Settings › Experience. It downloads about 40 MB and can be removed any time. Deepfall then edits a named docx, xlsx or pptx directly in the file in one pass; without it, Deepfall works in the app window. It lives in its own Python environment (`~/.local/share/deepfall/office-venv` on the Mac, `%LOCALAPPDATA%\Deepfall\office-venv` on Windows) and never touches the system Python. Set `DEEPFALL_OFFICE_PYTHON` to use another Python.
+**Batch edits to office files**　On Mac and Windows, “Edit Office files in place” installs in the background by default (an additional 40 MB). The background service restarts when idle to enable it. You can uninstall it at any time under Settings › Experience. If you uninstall it or cancel the automatic download, it stays off until you click Install. Deepfall then edits a named docx, xlsx or pptx directly in the file in one pass; without it, Deepfall works in the app window. It lives in its own Python environment (`~/.local/share/deepfall/office-venv` on the Mac, `%LOCALAPPDATA%\Deepfall\office-venv` on Windows) and never touches the system Python. Set `DEEPFALL_OFFICE_PYTHON` to use another Python.
 
 ## Permissions and privacy
 

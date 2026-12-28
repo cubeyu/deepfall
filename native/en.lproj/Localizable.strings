@@ -144,7 +144,6 @@
 "连接" = "Connect";
 "权限" = "Permissions";
 "唤醒" = "Wake";
-"办公" = "Office";
 "试跑" = "Try it";
 "返回" = "Back";
 "继续" = "Continue";
@@ -218,12 +217,6 @@
 "你接手就让开" = "Steps aside for you";
 "只看它正用的应用，空闲 3 秒后继续" = "Continues 3 seconds after you stop";
 "办公文档直编（Word / Excel / PPT）" = "Edit Office files in place (Word, Excel, PowerPoint)";
-"可选一步：装上后可直接精准排版 Word、写带公式的 Excel、改 PPT，约需 30 秒，以后随时可在设置 › 体验里装卸。" = "Optional. With this, Deepfall can format Word documents, write Excel formulas and edit PowerPoint slides right in the file. It takes about 30 seconds. You can add or remove it any time in Settings › Experience.";
-"顺手安装" = "Install this too";
-"暂不安装，立即开始" = "Skip for now";
-"下载约 40 MB，占用约 120 MB，只放在它自己的文件夹里，不碰系统 Python。" = "About 40 MB to download, 120 MB on disk. The system Python isn't touched.";
-"装好后后台会自动重启一次，回到这里继续。" = "Deepfall restarts once when it's done, then brings you back here.";
-"已就绪，约 {大小} MB" = "All set, about {大小} MB";
 "试跑一句" = "Try it";
 "点一句，引导窗收起，顶部小窗开始执行。" = "Pick one. This window closes and the panel gets to work.";
 "算一下 19 乘 23" = "What's 19 times 23?";

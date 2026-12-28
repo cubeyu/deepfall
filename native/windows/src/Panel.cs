@@ -27,6 +27,9 @@ namespace Deepfall
     {
         readonly EventWaitHandle showSignal;
         readonly Prefs prefs = Prefs.Load();
+        public bool SkipOffice { get => prefs.SkipOffice; set { prefs.SkipOffice = value; prefs.Save(); } }
+        public bool OfficePending;
+        public void OfficeChanged() => settings?.OfficeState();
         readonly Host host;
         readonly Hotkey hotkey = new Hotkey();
         readonly TextBlock status = new TextBlock { FontSize = 13, TextWrapping = TextWrapping.Wrap, LineHeight = 20 };
@@ -203,7 +206,17 @@ namespace Deepfall
             SystemEvents.UserPreferenceChanged += (_, e) => { if (e.Category == UserPreferenceCategory.General) Dispatcher.BeginInvoke(new Action(ApplyTheme)); };
             new DispatcherTimer(TimeSpan.FromMilliseconds(80), DispatcherPriority.Background, (_, __) => WatchInput(), Dispatcher).Start();
             // Not while the runtime or the plugin is being prepared.
-            new DispatcherTimer(TimeSpan.FromSeconds(5), DispatcherPriority.Background, (_, __) => { if (Updates.Pending && hostUp && !Working && !IsVisible) Updates.Apply(host); }, Dispatcher).Start();
+            new DispatcherTimer(TimeSpan.FromSeconds(5), DispatcherPriority.Background, (_, __) => {
+                if (!hostUp) return;
+                if (Updates.Pending && !Working && !IsVisible) Updates.Apply(host);
+                else if (Prep != null) return;
+                else if (OfficePending && Settled && !CanStop && !submitted && voice == null && pending == null
+                         && input.Text.Length == 0 && !IsActive && trying.done?.Task.IsCompleted != false)
+                {
+                    RestartHost(null, silent: true);
+                }
+                else if (!SkipOffice && !OfficePending) _ = Settings.Office(this, true);
+            }, Dispatcher).Start();
         }
 
         public void Boot()
@@ -637,7 +650,7 @@ namespace Deepfall
         // to use instead, a maker with a key.
         public void RestartHost() => RestartHost(leaving == "trial" || leaving != null && leaving == Vendor ? Wanted ?? Maker.All.FirstOrDefault(m => m.Own && m.Stored)?.Id : null);
         // With the maker to run on once it is back, when a key was just saved for it.
-        public void RestartHost(string? use) { overdue.Stop(); Wanted = use ?? Wanted; Down(); Say($"正在重启后台…"); host.Restart(); }
+        public void RestartHost(string? use, bool silent = false) { overdue.Stop(); Wanted = use ?? Wanted; Down(); if (!silent) Say($"正在重启后台…"); host.Restart(); }
         // Out of the trial, its pass already deleted: the host gives the pass up with the relay and asks for a restart; the same for
         // the user's own address, with nothing to give up. A host that is away starts again without it.
         public void Leave(string whom)
@@ -680,7 +693,7 @@ namespace Deepfall
         // To the settings window open now, which may not be the one that asked.
         public void Tell(FormattableString text) => settings?.Say(text);
         // Without a host: nothing it said still holds, and speech it was to recognise is dropped.
-        void Down() { ClearBorrowHint(); Borrow(false); CancelVoice(); if (!Queued) trying.done?.TrySetResult(new JObject()); State = new JObject(); speech = hostUp = false; phase = "off"; settings?.Refresh(); }
+        void Down() { OfficePending = false; ClearBorrowHint(); Borrow(false); CancelVoice(); if (!Queued) trying.done?.TrySetResult(new JObject()); State = new JObject(); speech = hostUp = false; phase = "off"; settings?.Refresh(); }
         public void CancelPrepare() => host.Cancel();
         public void Quit()
         {

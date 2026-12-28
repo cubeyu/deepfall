@@ -7,11 +7,11 @@ import SwiftUI
 // Freefall's OnboardingFlow and OnboardingView (MIT, third-party/LICENSE.Freefall).
 // The number is what is saved, so each keeps the one it had when a card was added: the invite is the seventh and shows second.
 enum Card: Int, Comparable {
-    case welcome, account, permissions, hotkey, office, trial, invite
-    static let shown: [Card] = [.welcome] + (Setup.invites ? [.invite] : []) + [.account, .permissions, .hotkey, .office, .trial]
+    case welcome, account, permissions, hotkey, trial = 5, invite
+    static let shown: [Card] = [.welcome] + (Setup.invites ? [.invite] : []) + [.account, .permissions, .hotkey, .trial]
     var place: Int { Card.shown.firstIndex(of: self) ?? 0 }
     static func < (a: Card, b: Card) -> Bool { a.place < b.place }
-    var label: String { [tr("欢迎"), tr("连接"), tr("权限"), tr("唤醒"), tr("办公"), tr("试跑"), tr("邀请码")][rawValue] }
+    var label: String { [tr("欢迎"), tr("连接"), tr("权限"), tr("唤醒"), tr("试跑"), tr("邀请码")][rawValue > 4 ? rawValue - 1 : rawValue] }
 }
 
 enum OnboardingFlow {
@@ -22,7 +22,8 @@ enum OnboardingFlow {
     // Back to the card the user left. Permissions and later need the host, so
     // without it (first install, or the host is gone) resume at the account card.
     static func resume(bridged: Bool) -> Card {
-        let left = Card(rawValue: UserDefaults.standard.integer(forKey: "onboarding.card")) ?? .welcome, saved = Card.shown.contains(left) ? left : .account
+        let raw = UserDefaults.standard.integer(forKey: "onboarding.card")
+        let left = Card(rawValue: raw) ?? (raw == 4 ? .trial : .welcome), saved = Card.shown.contains(left) ? left : .account
         return bridged ? saved : min(saved, .account)
     }
     static func save(_ card: Card) { UserDefaults.standard.set(card.rawValue, forKey: "onboarding.card") }
@@ -42,8 +43,6 @@ enum OnboardingFlow {
 
 final class Onboarding: NSObject, ObservableObject, NSWindowDelegate {
     let setup: Setup
-    // The settings model, whose office card the optional office step drives; set in the host's panel, which shows that step.
-    weak var office: Settings?
     var finished: () -> Void = {}
     // What the menu bar's own item does. After "Later" to macOS's question the background still holds the old answer.
     var restart: () -> Void = {}
@@ -397,7 +396,6 @@ struct OnboardingView: View {
                 case .account: account
                 case .permissions: permissions
                 case .hotkey: hotkey
-                case .office: office
                 case .trial: trial
                 }
             }
@@ -413,7 +411,7 @@ struct OnboardingView: View {
                     .font(.callout).foregroundStyle(.secondary)
                 if flow.card == .invite, !setup.trialing {
                     Button(tr("没有，用自己的 Key")) { flow.next() }.controlSize(.large)
-                } else if flow.card < .office {
+                } else if flow.card < .trial {
                     Button(flow.card == .welcome ? tr("开始设置") : tr("继续")) { flow.next() }
                         .keyboardShortcut(.defaultAction).controlSize(.large)
                         .disabled(OnboardingFlow.gate(flow.card, setup) != nil || !flow.busy.isEmpty)
@@ -651,15 +649,6 @@ struct OnboardingView: View {
             .background(RoundedRectangle(cornerRadius: 12).fill(Color.secondary.opacity(0.07)))
     }
 
-    // Optional: skipping costs nothing; installing runs the settings card's own install and restarts the background after it.
-    var office: some View {
-        VStack(spacing: 14) {
-            title(tr("办公文档直编（Word / Excel / PPT）"), tr("可选一步：装上后可直接精准排版 Word、写带公式的 Excel、改 PPT，约需 30 秒，以后随时可在设置 › 体验里装卸。"))
-            if let model = flow.office { OfficeStep(model: model, next: flow.next) }
-            else { Button(tr("继续")) { flow.next() }.controlSize(.large) }
-        }
-    }
-
     var trial: some View {
         VStack(spacing: 14) {
             title(tr("试跑一句"), tr("点一句，引导窗收起，顶部小窗开始执行。"))
@@ -674,29 +663,5 @@ struct OnboardingView: View {
             Button(tr("完成，进入待机")) { flow.finish() }.controlSize(.large).padding(.top, 12)
             Text(tr("以后随时可以在顶部菜单栏的 Deepfall 图标 › 设置里“重新运行新手引导”。")).font(.caption).foregroundStyle(.secondary)
         }
-    }
-}
-
-struct OfficeStep: View {
-    @ObservedObject var model: Settings
-    let next: () -> Void
-    var body: some View {
-        VStack(spacing: 16) {
-            if let job = model.officeJob {
-                ProgressView().controlSize(.small)
-                Text(model.officeLine).font(.callout).foregroundStyle(.secondary)
-                Button(tr("取消")) { job.terminate() }
-                Text(tr("装好后后台会自动重启一次，回到这里继续。")).font(.caption).foregroundStyle(.secondary)
-            } else if let mb = model.officeMB {
-                Label(tr("已就绪，约 {大小} MB", ["大小": mb]), systemImage: "checkmark.circle.fill").font(.title3).foregroundStyle(.green)
-                Button(tr("继续")) { next() }.keyboardShortcut(.defaultAction).controlSize(.large)
-            } else {
-                if !model.officeNote.isEmpty { Text(model.officeNote).font(.callout).foregroundStyle(.orange).multilineTextAlignment(.center) }
-                Button(tr("顺手安装")) { model.office("install", reopen: nil) }
-                    .buttonStyle(.borderedProminent).tint(whaleBlue).controlSize(.large)
-                Button(tr("暂不安装，立即开始")) { next() }.keyboardShortcut(.defaultAction).controlSize(.large)
-                Text(tr("下载约 40 MB，占用约 120 MB，只放在它自己的文件夹里，不碰系统 Python。")).font(.caption).foregroundStyle(.secondary)
-            }
-        }.frame(maxWidth: 420).onAppear { if model.officeJob == nil { model.officeSize() } }
     }
 }

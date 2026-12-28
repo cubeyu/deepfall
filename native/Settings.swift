@@ -122,6 +122,7 @@ final class Settings: NSObject, ObservableObject, NSWindowDelegate {
     // The host closes its session first and answers `restart`; writing the login
     // item then restarts it with the chosen account, and the new panel reopens here.
     func restart(_ pane: Pane? = .account, saying: String = tr("正在重启后台…"), by action: String = "restart", of whom: String? = nil) {
+        silentRestart = saying.isEmpty
         busy = saying
         leaving = action == "leave" && whom == nil
         if let pane { UserDefaults.standard.set(pane.rawValue, forKey: "settings.reopen") }
@@ -134,11 +135,12 @@ final class Settings: NSObject, ObservableObject, NSWindowDelegate {
         restarting = nil
         setup.keepAccount = false
         UserDefaults.standard.removeObject(forKey: "settings.reopen")
+        if silentRestart { silentRestart = false; return }
         busy = tr("后台没有重启成功，请再试一次，也可以点菜单栏图标里的“重启后台”。")
         app.say(tr("后台没有重启成功，请重试"))
     }
     // Set while the host gives the trial up; the next launch says who answers from then on.
-    private var leaving = false
+    private var leaving = false, silentRestart = false
     func relaunch() {
         if leaving { UserDefaults.standard.set(true, forKey: "trial.left") }
         setup.activate { [weak self] ok in
@@ -164,9 +166,33 @@ final class Settings: NSObject, ObservableObject, NSWindowDelegate {
         officeMB = FileManager.default.fileExists(atPath: Settings.officeDir + "/bin/python")
             ? Int(Settings.output("/usr/bin/du", ["-sm", Settings.officeDir]).split(separator: "\t").first ?? "") ?? 0 : nil
     }
-    // From the onboarding (reopen nil), which runs on a live host, the restart reopens no settings pane.
+    private var automatic = false, officeRetry: Timer?
+    private(set) var officePending = false
+    func autoOffice() {
+        guard !UserDefaults.standard.bool(forKey: "office.skip"), !FileManager.default.fileExists(atPath: Settings.officeDir + "/bin/python"),
+              ProcessInfo.processInfo.environment["DEEPFALL_OFFICE_PYTHON"] == nil else { return }
+        office("install", reopen: nil)
+    }
+    private func retryOffice() {
+        officeRetry = Timer.scheduledTimer(withTimeInterval: 1800, repeats: false) { [weak self] _ in self?.autoOffice() }
+    }
+    func settleOffice() {
+        guard officePending, officeJob == nil, restarting == nil, app.free, !app.busy, !app.holding,
+              !app.panel.editing, app.voice == nil, !app.awaitingPermission, !automatic || !window.isVisible else { return }
+        officePending = false
+        setup.keepAccount = true
+        if automatic { restart(nil, saying: "") } else { restart(window.isVisible ? pane : nil) }
+    }
     func office(_ verb: String, reopen: Pane? = .experience) {
+        if verb == "cancel" {
+            if automatic { UserDefaults.standard.set(true, forKey: "office.skip") }
+            if let job = officeJob, job.isRunning { job.terminate() }
+            return
+        }
         guard officeJob == nil else { return }
+        officeRetry?.invalidate()
+        automatic = reopen == nil
+        if !automatic { UserDefaults.standard.set(verb == "uninstall", forKey: "office.skip") }
         let p = Process(), out = Pipe()
         p.executableURL = URL(fileURLWithPath: Setup.tool)
         p.arguments = ["office", verb]
@@ -191,14 +217,15 @@ final class Settings: NSObject, ObservableObject, NSWindowDelegate {
                 self.officeSize()
                 self.officeNote = p.terminationStatus == 0 ? "" : last.isEmpty ? tr("没装好，请重试。") : last
                 // Installed or removed: the host picks the change up at its next start.
-                if p.terminationStatus == 0, reopen == nil || !self.host.isEmpty { self.setup.keepAccount = true; self.restart(reopen) }
+                if p.terminationStatus == 0 { self.officePending = true; self.app.render() }
+                else if verb == "install" { self.retryOffice() }
             }
         }
         officeNote = verb == "install" ? tr("安装中：选下载来源") : tr("正在卸载")
         officeSeconds = 0
         officeClock = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.officeSeconds += 1 }
         officeJob = p
-        if (try? p.run()) == nil { officeJob = nil; officeClock?.invalidate(); officeNote = tr("无法启动安装程序。") }
+        if (try? p.run()) == nil { officeJob = nil; officeClock?.invalidate(); officeNote = tr("无法启动安装程序。"); if verb == "install" { retryOffice() } }
     }
 
     var version: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? tr("未知") }
@@ -651,7 +678,7 @@ struct SettingsView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) { Text(tr("办公文档直编（Word / Excel / PPT）")); caption(model.officeLine) }
                 Spacer()
-                if let job = model.officeJob { Button(tr("取消")) { job.terminate() } }
+                if model.officeJob != nil { Button(tr("取消")) { model.office("cancel") } }
                 else if model.officeMB != nil { Button(tr("卸载")) { model.office("uninstall") } }
                 else { Button(tr("一键安装")) { model.office("install") }.buttonStyle(.borderedProminent).tint(whaleBlue) }
             }

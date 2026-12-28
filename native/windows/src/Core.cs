@@ -65,7 +65,7 @@ namespace Deepfall
     public sealed class Prefs
     {
         public string Hotkey = "Alt+Space";
-        public bool Onboarded;
+        public bool Onboarded, SkipOffice;
         public List<string> History = new List<string>();
         public string Theme = Deepfall.Theme.Follow;
         // "system", "zh" or "en": a first start follows Windows; a file from before the choice stays in the Chinese it had.
