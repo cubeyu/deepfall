@@ -35,6 +35,8 @@ export const program = 'cua_run_code'
 export const noWindow = 'resolve window ID failed with error -25201'
 
 const incomplete = String.raw`/^\s*(Accessibility tree truncated|Window discovery incomplete|\[(Child list incomplete|One child could not be read))/m`
+const mentioned = (head: string, name: string, pc: boolean) => name.length > 1 && (pc || /\p{Script=Han}/u.test(name)
+  ? head.toLowerCase().includes(name.toLowerCase()) : head.includes(name) && new RegExp('(?<![a-zA-Z0-9])' + RegExp.escape(name) + '(?![a-zA-Z0-9])').test(head))
 
 const windowTargets = String.raw`
   const windows = (await app.getWindows()).filter(w => w.isOnScreen && w.onCurrentSpace !== false)
@@ -160,7 +162,7 @@ var dfDiscover = async (head, aliases, front, order, words, teach, last) => {
   if (caps.sessionLocked !== false || !caps.permissions.accessibility) return inspect(caps)
   // Name matching is only a hint; list every running app as well, so a
   // differently named target never costs Flash another listApps round.
-  const pc = ${win}, mentions = a => a.displayName.length > 1 && (pc || /\p{Script=Han}/u.test(a.displayName)) && head.includes(a.displayName.toLowerCase())
+  const pc = ${win}, mentions = a => (${mentioned})(head, a.displayName, pc)
   if (pc) for (const a of (await cua.findApps(null)).filter(mentions)) aliases.push([a.displayName,a.id])
   const apps = (await cua.listApps()).filter(a => a.isRunning)
   const candidates = apps.filter(a => aliases.some(([,id])=>id===a.id) || mentions(a)).map(({id,pid,displayName})=>({id,pid,displayName}))
@@ -430,12 +432,11 @@ export type Front = { name: string, id: string, pid: number, windowId?: string }
 // Prefer the named running app, then the last target, then the front app;
 // the caller has already removed blocked apps from the front candidates.
 export function discover(text: string, names: ReadonlyMap<string, string>, front?: Front, order: Front[] = [], teach = false, last?: string, catalog?: () => readonly Known[]) {
-  const clause = text.split(/[，,。；;\n]/u, 1)[0].slice(0, 120), head = clause.toLowerCase()
+  const head = text.split(/[，,。；;\n]/u, 1)[0].slice(0, 120)
   const all = new Map(names)
   if (!win && catalog) for (const app of catalog()) for (const name of [app.name, ...app.aliases])
     all.set(name, (all.get(name) ?? app.id) === app.id ? app.id : '')
-  const aliases = [...all].filter(([name, id]) => id && name.length > 1 && (/\p{Script=Han}/u.test(name) || win
-    ? head.includes(name.toLowerCase()) : clause.includes(name) && new RegExp('(?<![a-zA-Z0-9])' + RegExp.escape(name) + '(?![a-zA-Z0-9])').test(clause)))
+  const aliases = [...all].filter(([name, id]) => id && mentioned(head, name, win))
   // Generic words from the request: quoted text, codes such as order numbers, short phrases.
   const words = [...new Set([...text.matchAll(/[“"「『‘]([^”"」』’]{1,40})[”"」』’]/gu)].map(m => m[1])
     .concat(text.match(/[A-Za-z0-9][\w.-]{2,}/g) ?? [], text.split(/[\s，,。；;：:、！!？?“”"「」『』‘’'（）()]+|的|和|与|把|将|并|再|然后/u)
