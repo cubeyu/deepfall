@@ -1092,7 +1092,7 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
           !exec.definition || s.teach) return
       const shots = run.shots?.filter(t => t.appHandle === target.appHandle && content.some(c => c.type === 'image' && c.attachment.attachmentId === t.id)) ?? []
       const seen = [...shots, ...run.trees ?? []].filter(t => t.appHandle === target.appHandle).map(t => t.windowId)
-      const only = !failed && (!run.last || shots.some(t => t.n > run.input && t.windowId === target.windowId))
+      const only = failed ? !run.last && !run.seen : !run.last || shots.some(t => t.n > run.input && t.windowId === target.windowId)
       const pixel = !failed && !only && run.pixel && target.windowId
       const read = run.read?.appHandle === target.appHandle && run.read.windowId === target.windowId
       const used = s.used
