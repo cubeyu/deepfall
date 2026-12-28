@@ -114,6 +114,7 @@ type Control = {
   steps?: number
   said?: string
   memoSent?: boolean
+  encodingHintSent?: boolean
   // Set for a teaching session (受理时锁定), which only looks.
   teach?: Teach
 }
@@ -602,7 +603,12 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
       if (!s.needsRead) {
         s.goal = fresh.id === s.redirectId ? [s.goal, s.userText].filter(Boolean).join('\n改口：') || undefined : s.userText
         if (s.auto && fresh.id !== s.redirectId) s.auto = { requests: 0 }
-        if (fresh.id !== s.redirectId) { trace(agent, { reset: true }); s.steps = 0; delete s.said }
+        if (fresh.id !== s.redirectId) {
+          trace(agent, { reset: true })
+          s.steps = 0
+          delete s.said
+          delete s.encodingHintSent
+        }
         delete s.yields
       }
     }
@@ -1171,6 +1177,16 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
       const hint = exec.name !== program ? undefined : helperHint(result.error.message + JSON.stringify(after), run?.unpasted)
         ?? (run?.n === 0 && result.error.message.includes('(timeout)') ? idleTimeout : undefined)
       if (hint) decision = { ...decision, content: [...decision.content ?? after, { type: 'text', text: hint }] }
+    }
+    if (exec.name === shell && !exec.parent && !exec.signal.aborted && current && current.agent === exec.agent && !current.encodingHintSent) {
+      const output = decision.content ?? result.content
+      if (output.some(c => c.type === 'text' && c.text.includes('\uFFFD'))) {
+        current.encodingHintSent = true
+        const text = win
+          ? '（输出里的 � 是显示或编码的问题，不说明文件坏了，别去修它，换一种编码再读。）'
+          : '（输出里的 � 是显示或编码的问题，不说明文件坏了，别去修它。自带的 unzip、zipinfo 显示不了中文名，压缩包用 tar -tf 看、tar -xf 解，Windows 压的加 --options hdrcharset=GB18030；文本用 iconv -f GB18030 -t UTF-8 读。）'
+        return { ...decision, content: [...output, { type: 'text', text }] }
+      }
     }
     if (!run) return decision
     const content = [...decision.content ?? result.content]
