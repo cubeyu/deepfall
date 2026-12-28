@@ -1,10 +1,7 @@
 import AppKit
 import AVFoundation
 import Carbon
-import CoreText
 import EventKit
-import ImageIO
-import Vision
 import SoundAnalysis
 
 // The login item's host parent, before any other top-level code or NSApplication (see Host.swift).
@@ -661,8 +658,6 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         #if DEEPFALL_SPARKLE
         updates?.start()
         #endif
-        // Load both text models of `scan` off the main thread; a first load can take seconds.
-        DispatchQueue.global(qos: .utility).async { for l in [screenLanguages, labelLanguages] { _ = recognize(emptyImage(), languages: l) } }
         // The user's own target: the last regular app in front that is neither
         // Deepfall nor an app whose process chain hosts Deepfall (terminal, IDE).
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification,
@@ -1736,15 +1731,6 @@ final class Deepfall: NSObject, NSApplicationDelegate {
             return
         case "notice": say(text, seconds: data["seconds"] as? Double ?? 8); return
         case "wallpaper": wallpaper(data["path"] as? String ?? "") { self.send($0, as: "wallpaperResult", id: data["id"] as? String) }; return
-        case "scan":
-            // The resident helper's warm text models, off the main thread; the
-            // answer goes back through the same pipe, written on the main thread.
-            let id = data["id"] as? String, path = data["path"] as? String ?? ""
-            DispatchQueue.global(qos: .userInitiated).async {
-                let text = scan(path)
-                DispatchQueue.main.async { self.emit(text == nil ? "scanError" : "scanResult", text: text, id: id) }
-            }
-            return
         default: return
         }
         render()
@@ -1983,233 +1969,6 @@ final class Deepfall: NSObject, NSApplicationDelegate {
     }
 }
 
-// Offline screenshot scan: `scan <image>` prints at most 40 targets in this
-// image's own pixel coordinates (top-left origin), the space a click on the
-// latest screenshot uses: recognized text lines, and solid blocks that stand
-// out from the dominant background, whose inner labels are read in one batched
-// pass. Nothing is assumed about the app, colours, shapes, label sets or order.
-// Screen text is read Chinese-first; isolated labels on the strip English-first.
-let screenLanguages = ["zh-Hans", "en-US"], labelLanguages = ["en-US", "zh-Hans"]
-func recognize(_ image: CGImage, languages: [String]) -> [VNRecognizedTextObservation] {
-    let request = VNRecognizeTextRequest()
-    request.recognitionLevel = .accurate
-    request.usesLanguageCorrection = false
-    request.recognitionLanguages = languages
-    try? VNImageRequestHandler(cgImage: image).perform([request])
-    return request.results ?? []
-}
-
-func emptyImage() -> CGImage {
-    let c = CGContext(data: nil, width: 64, height: 32, bitsPerComponent: 8, bytesPerRow: 0,
-                      space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)!
-    c.setFillColor(gray: 1, alpha: 1)
-    c.fill(CGRect(x: 0, y: 0, width: 64, height: 32))
-    return c.makeImage()!
-}
-
-struct Target {
-    var text: String, x0: Int, y0: Int, x1: Int, y1: Int, rank: Double
-    var id: Int32 = 0, color = [0, 0, 0]
-    var x: Int { (x0 + x1) / 2 }
-    var y: Int { (y0 + y1) / 2 }
-    var w: Int { x1 - x0 + 1 }
-    var h: Int { y1 - y0 + 1 }
-    func has(_ x: Int, _ y: Int, _ pad: Int = 0) -> Bool { x >= x0 - pad && x <= x1 + pad && y >= y0 - pad && y <= y1 + pad }
-}
-
-func scan(_ path: String) -> String? {
-    guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil),
-          let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
-    let w = image.width, h = image.height, W = Double(w), H = Double(h)
-    // Layer 1: text lines, read while the pixel pass below looks for blocks.
-    var texts: [Target] = []
-    let reading = DispatchGroup()
-    DispatchQueue.global(qos: .userInitiated).async(group: reading) {
-        for o in recognize(image, languages: screenLanguages) {
-            guard let c = o.topCandidates(1).first, c.confidence >= 0.5 else { continue }
-            let b = o.boundingBox
-            texts.append(Target(text: c.string, x0: Int(b.minX * W), y0: Int((1 - b.maxY) * H),
-                                x1: Int(b.maxX * W), y1: Int((1 - b.minY) * H), rank: b.height * H))
-        }
-    }
-    var buffer = [UInt8](repeating: 0, count: w * h * 4)
-    buffer.withUnsafeMutableBytes {
-        CGContext(data: $0.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
-                  space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)?
-            .draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
-    }
-    let px = buffer
-    func lum(_ p: Int) -> Int { (Int(px[p * 4]) * 3 + Int(px[p * 4 + 1]) * 6 + Int(px[p * 4 + 2])) / 10 }
-    // Layer 2: the dominant colour of a sparse grid is the background.
-    var hist = [Int](repeating: 0, count: 4096)
-    for y in stride(from: 0, to: h, by: 3) {
-        for x in stride(from: 0, to: w, by: 3) {
-            let p = (y * w + x) * 4
-            hist[Int(px[p] >> 4) << 8 | Int(px[p + 1] >> 4) << 4 | Int(px[p + 2] >> 4)] += 1
-        }
-    }
-    let mode = hist.indices.max { hist[$0] < hist[$1] }!
-    let bg = [mode >> 8, mode >> 4 & 15, mode & 15].map { $0 * 16 + 8 }
-    func distance(_ a: [Int], _ b: [Int]) -> Int { abs(a[0] - b[0]) + abs(a[1] - b[1]) + abs(a[2] - b[2]) }
-    func far(_ q: Int) -> Bool {
-        abs(Int(px[q * 4]) - bg[0]) + abs(Int(px[q * 4 + 1]) - bg[1]) + abs(Int(px[q * 4 + 2]) - bg[2]) > 60
-    }
-    // Solid 4-connected blocks of a clickable size.
-    var label = [Int32](repeating: 0, count: w * h), stack: [Int] = [], id: Int32 = 0
-    var blocks: [Target] = []
-    for s in 0..<(w * h) where label[s] == 0 && far(s) {
-        id += 1
-        label[s] = id
-        stack.append(s)
-        var x0 = w, y0 = h, x1 = 0, y1 = 0, n = 0, r = 0, g = 0, b = 0
-        while let q = stack.popLast() {
-            let x = q % w, y = q / w
-            x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y)
-            n += 1; r += Int(px[q * 4]); g += Int(px[q * 4 + 1]); b += Int(px[q * 4 + 2])
-            if x > 0, label[q - 1] == 0, far(q - 1) { label[q - 1] = id; stack.append(q - 1) }
-            if x < w - 1, label[q + 1] == 0, far(q + 1) { label[q + 1] = id; stack.append(q + 1) }
-            if y > 0, label[q - w] == 0, far(q - w) { label[q - w] = id; stack.append(q - w) }
-            if y < h - 1, label[q + w] == 0, far(q + w) { label[q + w] = id; stack.append(q + w) }
-        }
-        let bw = x1 - x0 + 1, bh = y1 - y0 + 1, short = min(bw, bh)
-        guard (12...200).contains(short), max(bw, bh) <= 15 * short, n * 100 >= 45 * bw * bh else { continue }
-        blocks.append(Target(text: "", x0: x0, y0: y0, x1: x1, y1: y1, rank: 0, id: id, color: [r / n, g / n, b / n]))
-    }
-    reading.wait()
-    // A block inside a text line is a glyph; one or two lines inside a block
-    // label it; a block holding more lines or several blocks is a container.
-    blocks.removeAll { b in texts.contains { $0.has(b.x, b.y, 2) && b.h * 2 <= $0.h * 3 } }
-    var used = Set<Int>()
-    blocks = blocks.filter { b in !blocks.contains { $0.id != b.id && $0.w * $0.h > b.w * b.h && $0.has(b.x, b.y) } }
-    blocks = blocks.compactMap { b in
-        var b = b
-        let inner = texts.indices.filter { b.has(texts[$0].x, texts[$0].y) }
-        if inner.count > 2 { return nil }
-        used.formUnion(inner)
-        b.text = inner.map { texts[$0].text }.joined(separator: " ")
-        return b
-    }
-    texts = texts.indices.filter { !used.contains($0) }.map { texts[$0] }
-    var notes: [String] = []
-    if blocks.count > 60 {
-        notes.append("画面色块过多（\(blocks.count) 个），只列文字。")
-        blocks = []
-    }
-    // Similar colour and size form a group of like targets. The most distinct
-    // groups come first, then a few distinct single blocks, at most 24 in all.
-    var groups: [[Int]] = []
-    for i in blocks.indices {
-        let s = min(blocks[i].w, blocks[i].h)
-        if let g = groups.firstIndex(where: { let o = blocks[$0[0]], t = min(o.w, o.h)
-            return distance(o.color, blocks[i].color) < 48 && max(s, t) <= 3 * min(s, t) }) {
-            groups[g].append(i)
-        } else { groups.append([i]) }
-    }
-    let salience = { (i: Int) in Double(distance(blocks[i].color, bg)) * Double(blocks[i].w * blocks[i].h).squareRoot() }
-    var budget = 24
-    let weight = { (g: [Int]) in g.reduce(0) { $0 + salience($1) } }
-    let sets = (groups.filter { $0.count > 1 }.sorted { weight($0) > weight($1) }
-                + groups.filter { $0.count == 1 }.sorted { salience($0[0]) > salience($1[0]) }.prefix(6))
-        .map { g -> [Int] in
-            let t = Array(g.sorted { (blocks[$0].y, blocks[$0].x) < (blocks[$1].y, blocks[$1].x) }.prefix(budget))
-            budget -= t.count
-            return t
-        }.filter { !$0.isEmpty }
-    // Unread labels: the pixels with the largest contrast to each block's own
-    // colour (dark on light or light on dark), scaled to one height, prefixed
-    // and stacked into a single strip for one recognition call.
-    let blank = sets.flatMap { $0 }.filter { blocks[$0].text.isEmpty }
-    let rowH = 96, glyphH = 40, glyphX = 96, stripW = 96 + 9 * glyphH, stripH = rowH * blank.count
-    var strip = [UInt8](repeating: 255, count: stripW * max(stripH, 1)), inked = [Bool](repeating: false, count: blank.count)
-    for (k, i) in blank.enumerated() {
-        let b = blocks[i], base = (b.color[0] * 3 + b.color[1] * 6 + b.color[2]) / 10
-        // Row spans keep the corners outside a round or irregular block out.
-        let spans = (b.y0...b.y1).map { y -> (Int, Int) in
-            let xs = (b.x0...b.x1).filter { label[y * w + $0] == b.id }
-            return (xs.first ?? 1, xs.last ?? 0)
-        }
-        // A margin of a fifth of the short side leaves the block's own outline out.
-        let m = max(2, min(b.w, b.h) / 5)
-        func contrast(_ x: Int, _ y: Int) -> Int {
-            let (a, z) = spans[y - b.y0]
-            return x >= a + m && x <= z - m && y >= b.y0 + m && y <= b.y1 - m ? abs(lum(y * w + x) - base) : 0
-        }
-        var top = 0
-        for y in b.y0...b.y1 { for x in b.x0...b.x1 { top = max(top, contrast(x, y)) } }
-        guard top >= 60 else { continue }
-        var gx0 = w, gy0 = h, gx1 = -1, gy1 = -1
-        for y in b.y0...b.y1 { for x in b.x0...b.x1 where contrast(x, y) > top / 2 {
-            gx0 = min(gx0, x); gx1 = max(gx1, x); gy0 = min(gy0, y); gy1 = max(gy1, y)
-        } }
-        // A label is a small mark inside the block; ink across most of it is an icon or picture.
-        guard gy1 - gy0 >= 4, (gx1 - gx0 + 1) * (gy1 - gy0 + 1) * 10 <= (b.w - 2 * m) * (b.h - 2 * m) * 7 else { continue }
-        let s = min(Double(glyphH) / Double(gy1 - gy0 + 1), Double(7 * glyphH) / Double(gx1 - gx0 + 1))
-        let oy = k * rowH + (rowH - glyphH) / 2
-        inked[k] = true
-        for yy in 0..<Int(Double(gy1 - gy0 + 1) * s) {
-            for xx in 0..<Int(Double(gx1 - gx0 + 1) * s) where contrast(gx0 + Int(Double(xx) / s), gy0 + Int(Double(yy) / s)) > top / 2 {
-                strip[(oy + yy) * stripW + glyphX + xx] = 0
-            }
-        }
-    }
-    let picture: CGImage? = !inked.contains(true) ? nil : strip.withUnsafeMutableBytes { raw in
-        guard let c = CGContext(data: raw.baseAddress, width: stripW, height: stripH, bitsPerComponent: 8, bytesPerRow: stripW,
-                                space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }
-        let font = CTFontCreateWithName("Menlo-Regular" as CFString, 34, nil)
-        // A fixed "#07 " prefix keeps a lone character inside a line of text.
-        for k in blank.indices where inked[k] {
-            c.textPosition = CGPoint(x: 12, y: stripH - k * rowH - rowH / 2 - 12)
-            CTLineDraw(CTLineCreateWithAttributedString(NSAttributedString(string: String(format: "#%02d", k + 1), attributes: [
-                NSAttributedString.Key(kCTFontAttributeName as String): font,
-                NSAttributedString.Key(kCTForegroundColorAttributeName as String): CGColor(gray: 0, alpha: 1)])), c)
-        }
-        return c.makeImage()
-    }
-    for o in picture.map({ recognize($0, languages: labelLanguages) }) ?? [] {
-        guard let c = o.topCandidates(1).first, c.confidence >= 0.5 else { continue }
-        let k = Int((1 - o.boundingBox.midY) * Double(stripH)) / rowH
-        guard blank.indices.contains(k) else { continue }
-        // Drop our own leading prefix token; never reinterpret what follows.
-        var parts = c.string.split(separator: " ")
-        if parts.first?.hasPrefix("#") == true { parts.removeFirst() }
-        let text = parts.joined(separator: " ")
-        if text.unicodeScalars.contains(where: CharacterSet.alphanumerics.contains) { blocks[blank[k]].text = text }
-    }
-    func colour(_ c: [Int]) -> String {
-        let hi = c.max()!, lo = c.min()!
-        if hi - lo < 40 { return hi > 200 ? "白" : hi < 60 ? "黑" : "灰" }
-        let d = Double(hi - lo), r = Double(c[0]), g = Double(c[1]), b = Double(c[2])
-        var hue = hi == c[0] ? (g - b) / d : hi == c[1] ? 2 + (b - r) / d : 4 + (r - g) / d
-        hue = (hue * 60 + 360).truncatingRemainder(dividingBy: 360)
-        return [(15, "红"), (45, "橙"), (70, "黄"), (170, "绿"), (200, "青"), (260, "蓝"), (320, "紫"), (360, "红")].first { hue < Double($0.0) }!.1
-    }
-    func clip(_ s: String) -> String { s.count > 40 ? String(s.prefix(39)) + "…" : s }
-    func at(_ i: Int) -> String { "(\(blocks[i].x),\(blocks[i].y))" }
-    // Best-read groups first. A group whose labels were mostly unreadable keeps
-    // only its line labels; its unread members share one line of positions.
-    var lines: [String] = []
-    let named = { (g: [Int]) in g.filter { !blocks[$0].text.isEmpty }.count }
-    for (n, g) in sets.sorted(by: { named($0) * $1.count > named($1) * $0.count }).enumerated() {
-        let tag = g.count > 1 ? String(UnicodeScalar(UInt8(65 + n % 26))) : ""
-        let read = g.filter { !blocks[$0].text.isEmpty && (named(g) * 2 >= g.count || !blank.contains($0)) }
-        let rest = g.filter { !read.contains($0) }
-        lines += read.map { "色块\(tag)「\(clip(blocks[$0].text))」 \(at($0))" }
-        if let f = rest.first {
-            lines.append("色块\(tag)（未识出字，\(colour(blocks[f].color)) 约\(blocks[f].w)×\(blocks[f].h)）"
-                         + (rest.count > 1 ? "共 \(rest.count) 个：" : "") + rest.map(at).joined(separator: " "))
-        }
-    }
-    var room = 2400 - lines.reduce(0) { $0 + $1.count + 5 }, picked: [Target] = [], rest = 0
-    for t in texts.sorted(by: { $0.rank > $1.rank }) {
-        let n = clip(t.text).count + 22
-        if lines.count + picked.count < 38, n <= room { picked.append(t); room -= n } else { rest += 1 }
-    }
-    lines += picked.sorted { ($0.y0 / 8, $0.x) < ($1.y0 / 8, $1.x) }.map { "文字「\(clip($0.text))」 (\($0.x),\($0.y))" }
-    if rest > 0 { notes.append("另有 \(rest) 条文字未列出。") }
-    let out = lines.enumerated().map { "\($0.offset + 1). \($0.element)" } + notes
-    return out.joined(separator: "\n")
-}
-
 // `wav <audio file>` runs a file through the recorder's own conversion and WAV
 // writer and prints the temp path: an offline check that needs no microphone.
 if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "wav" {
@@ -2344,12 +2103,6 @@ func wallpaper(_ path: String, _ done: @escaping ([String: Any]) -> Void) {
         done(result)
     }
     check(20)
-}
-
-if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "scan" {
-    guard let text = scan(CommandLine.arguments[2]) else { exit(2) }
-    print(text)
-    exit(0)
 }
 
 // Started by the host, the panel's standard input is its pipe (a socket pair

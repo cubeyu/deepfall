@@ -87,8 +87,8 @@ There is one slim panel. It opens next to Bluebell, or at the top center of the 
 
 Anyone can wire a model to screenshots and a mouse. The hard part is making it click accurately, move fast and stay out of your way. Deepfall does that with these pieces:
 
-**1. Your Mac labels the screen first**
-For every screenshot, Apple's built-in text recognition runs on your Mac and turns clickable text and color blocks into a table with pixel coordinates. The model does not have to guess positions, so custom-drawn interfaces and web canvases can be clicked accurately too. If the scan times out or fails, the task goes on with the original image.
+**1. It can locate targets in screenshots**
+Where there are no standard controls, such as on a web canvas, the AI looks at the screenshot and clicks using pixel coordinates.
 
 **2. It works in the background and finishes in one pass**
 Clicks and typing go straight to the controls in the background whenever possible, without pulling apps to the front. A set of actions on one screen runs as one program and is checked once at the end. The session warms up as soon as you open the panel. The blue border and moving pointer show you where it clicks; switch them off in Settings › Experience for a little more speed.

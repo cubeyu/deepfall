@@ -1,16 +1,14 @@
-import { type ChildProcess, execFile, execFileSync, spawn } from 'node:child_process'
+import { type ChildProcess, execFileSync, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { closeSync, constants, createReadStream, mkdtempSync, openSync, readdirSync, rmSync } from 'node:fs'
 import { Socket, connect } from 'node:net'
 import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { promisify } from 'node:util'
 import { createInterface } from 'node:readline'
 import type { Readable, Writable } from 'node:stream'
 import { fileURLToPath } from 'node:url'
 import type { Context } from '@deepseek-ai/cordis'
 import type { Known } from './blocklist.ts'
-import { expLog } from './exp-log.ts'
 import { tr } from './lang.ts'
 import { win } from './win.ts'
 
@@ -64,7 +62,7 @@ export function installPanel(ctx: Context, receive: (message: Message) => Promis
   let names = new Map<string,string>()
   let apps: Known[] = []
   let desk: Desk = { order: [] }
-  const scans = new Map<string, (text?: string) => void>()
+  const pending = new Map<string, (text?: string) => void>()
   // Releases the running panel's pipes, also when the host stops before the panel's close arrives.
   let release: (() => void) | undefined
   function start() {
@@ -110,8 +108,8 @@ export function installPanel(ctx: Context, receive: (message: Message) => Promis
       let msg: Message
       try { msg = JSON.parse(line) } catch { return }
       if (typeof msg?.action !== 'string') return
-      if (/^(?:scan|clip|schedule|wallpaper)(?:Result|Error)$/.test(msg.action)) {
-        if (msg.id) scans.get(msg.id)?.(msg.action === 'scanError' ? undefined : msg.text ?? '')
+      if (/^(?:clip|schedule|wallpaper)(?:Result|Error)$/.test(msg.action)) {
+        if (msg.id) pending.get(msg.id)?.(msg.text ?? '')
         return
       }
       if (msg.action === 'names' && msg.text) {
@@ -147,7 +145,7 @@ export function installPanel(ctx: Context, receive: (message: Message) => Promis
     if (dir) release = clean
     app.once('close', () => {
       clean()
-      for (const done of scans.values()) done()
+      for (const done of pending.values()) done()
       if (app !== child) return
       child = undefined
       void ended().catch(() => ctx.logger.warn('悬浮窗关闭后无法确认已停稳。'))
@@ -166,19 +164,6 @@ export function installPanel(ctx: Context, receive: (message: Message) => Promis
     else if (message.type === 'error' && connecting) message = { ...message, connecting }
     if (child?.stdin.writable) child.stdin.write(JSON.stringify(message) + '\n')
   }
-  // Scan a screenshot in the resident helper, whose text models are already
-  // warm; without it, the same scan in a one-off process. A timeout or stop
-  // resolves undefined at once and drops any late answer.
-  async function scan(path: string, signal: AbortSignal, timeoutMs: number): Promise<string | undefined> {
-    // Windows has no local text scan: the screenshot stands alone.
-    if (signal.aborted || win) return
-    if (!child?.stdin.writable) {
-      expLog('scan-fallback')
-      try { return (await promisify(execFile)(executable, ['scan', path], { timeout: timeoutMs, signal, maxBuffer: 1 << 16 })).stdout }
-      catch { return }
-    }
-    return ask({ type: 'scan', path }, timeoutMs, signal)
-  }
   // One numbered request to the helper; a timeout or stop resolves undefined at once.
   function ask(message: { type: string, [field: string]: unknown }, timeoutMs: number, signal?: AbortSignal): Promise<string | undefined> {
     const id = randomUUID()
@@ -186,13 +171,13 @@ export function installPanel(ctx: Context, receive: (message: Message) => Promis
       const done = (text?: string) => {
         clearTimeout(timer)
         signal?.removeEventListener('abort', abort)
-        scans.delete(id)
+        pending.delete(id)
         resolve(text)
       }
       const abort = () => done()
       const timer = setTimeout(abort, timeoutMs)
       signal?.addEventListener('abort', abort, { once: true })
-      scans.set(id, done)
+      pending.set(id, done)
       send({ ...message, id })
     })
   }
@@ -211,5 +196,5 @@ export function installPanel(ctx: Context, receive: (message: Message) => Promis
     app?.stdin.end()
     release?.()
   }, 'deepfall: stop floating panel')
-  return { send, names: (): ReadonlyMap<string, string> => names, apps: (): readonly Known[] => apps, context: (): Desk => desk, scan, clip, clipRestore, schedule, wallpaper }
+  return { send, names: (): ReadonlyMap<string, string> => names, apps: (): readonly Known[] => apps, context: (): Desk => desk, clip, clipRestore, schedule, wallpaper }
 }

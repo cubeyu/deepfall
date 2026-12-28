@@ -99,7 +99,7 @@ export function installExpLog(ctx: Context, submit: (text: string) => void) {
     started.delete(exec.token)
     const ms = t0 && Date.now() - t0
     const code = result.isError ? (result as any).error?.info?.code ?? 'ERROR' : undefined
-    // Root: the program's own error; refresh and scan failures are logged apart.
+    // Root: the program's own error; refresh failures are logged apart.
     if (!exec.parent) {
       // Shell and edit: the requested sandbox mode (an enum) and whether DSH reported a sandbox denial.
       const mode = (exec.arguments as { sandbox_permissions?: unknown } | undefined)?.sandbox_permissions

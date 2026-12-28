@@ -193,7 +193,6 @@ test('Windows panel pipe: one JSON line per message, split writes joined, close 
   await new Promise(r => setTimeout(r, 100))
   assert.deepEqual(got, [{ action: 'submit', text: '打开记事本' }, { action: 'stop' }])
   assert.deepEqual(lines.map(l => JSON.parse(l)), [{ type: 'status', phase: 'active' }])
-  assert.equal(await panel.scan('x.png', new AbortController().signal, 800), undefined)
   side.end()
   await new Promise(r => setTimeout(r, 100))
   assert.ok(ended)
@@ -297,7 +296,7 @@ async function session(platform, { blocked = () => undefined, effort = 'off', te
   const bl = { blocked, record() {}, check: () => undefined, selector: () => undefined }
   const sent = [], traces = []
   const ctl = installControl(fctx, () => names, () => known, () => ({ frontmost: { name: '照片', id: 'com.apple.Photos', pid: 77 }, order: [] }),
-    async () => undefined, bl, (_, view, reply, kind) => sent.push({ phase: view.phase, reply, kind }), { write: async () => '', restore() {} }, (_, t) => traces.push(t))
+    bl, (_, view, reply, kind) => sent.push({ phase: view.phase, reply, kind }), { write: async () => '', restore() {} }, (_, t) => traces.push(t))
   await ctl.command(agent, 'start', teach ? 'teach' : undefined)
   const messages = []
   let n = 0, step

@@ -73,8 +73,6 @@ type Control = {
     seen: Set<string>, views: Set<string>, repeats: number, reads: number, since: number, stale: number, recent: string[]
     surface?: Target
     pointing?: { target: string, count: number }
-    lastFrame?: { id: string, table: string }
-    anchor?: { target: string, labels: Set<string>, digest: string }
     input?: { appHandle: string, windowId?: string, digest: string }
     // Windows this task has screenshot; rounds whose pixel input left the same screenshot.
     drawn?: Set<string>, frame?: string, still?: number, warned?: boolean, click?: Click
@@ -196,7 +194,6 @@ const clipRefusal = (path: string) => {
 const refreshLimit = 3500
 // The most a read after an action waits for the window to settle.
 const settleLimit = 600
-const scanLimit = 800
 // Replaces DSH's generic checkpoint request in this session's summaries only.
 const brief = '请为接手的模型写一份桌面任务交接摘要，只输出摘要文字，不调用工具：用户原始目标（保留原话）、当前操作的应用与窗口、已完成项、待完成项、用户禁止或拒绝的事项、涉及的文件路径；已有摘要时合并其中仍成立的内容。丢弃过期的界面坐标、控件编号和已翻过页面的截图细节。'
 // The local date, weekday, 24-hour time and zone, appended after a new task,
@@ -211,7 +208,7 @@ const clock = (at: number) => {
 const shotNote = '自绘区域最新整窗截图，请直接用本图像素坐标，不要换算：'
 const shotMissing = '\n这是自绘区域，控件树不反映画面变化，请截图核对。'
 const stuck = '点了好几下画面都没反应，我先停手了。你看下窗口，换个说法或告诉我点哪儿。'
-const scanHeader = (w: number, h: number) => `本图 ${w}×${h} 像素坐标，原样传给 win.click([x,y])，不要按窗口尺寸换算（优先控件编号，已知操作合批，末尾只核对一次）：`
+const shotHeader = (w: number, h: number) => `本图 ${w}×${h} 像素坐标，原样传给 win.click([x,y])，不要按窗口尺寸换算（优先控件编号，已知操作合批，末尾只核对一次）。`
 // Host install paths (DSH packages, its work tree, file URLs) become [host];
 // stack lines left pointing only at host or Node internals are dropped. A
 // user's own document path carries none of these markers and stays intact.
@@ -386,7 +383,7 @@ function isInput(op: CuaOperation) {
 
 export function installControl(ctx: Context, names: () => ReadonlyMap<string, string>, catalog: () => readonly Known[],
   desk: () => { frontmost?: Front, order: Front[] },
-  scanImage: (path: string, signal: AbortSignal, timeoutMs: number) => Promise<string | undefined>, blocklist: Blocklist, notify: (agent: Agent, status: Status, reply?: string, kind?: 'done' | 'error' | 'notice' | 'cheer', mark?: Mark) => void,
+  blocklist: Blocklist, notify: (agent: Agent, status: Status, reply?: string, kind?: 'done' | 'error' | 'notice' | 'cheer', mark?: Mark) => void,
   clip: { write: (as: string, path: string) => Promise<string | undefined>, restore: () => void },
   trace: (agent: Agent, trace: Trace) => void, memo: () => string = () => '') {
   let current: Control | undefined
@@ -701,7 +698,6 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
       if (stalled) trace(agent, pet(s, 'error'))
       progress.since = progress.reads = progress.repeats = progress.recent.length = progress.web = 0
       if (still) progress.warned = true
-      delete progress.anchor
       delete progress.pointing
       const goal = s.goal && s.goal.length <= 640 ? '本次指令（仅供核对，已完成的不要重做）' + s.goal + '\n' : ''
       const reason = still ? '同一窗口连续几轮像素点击后画面完全没变。先对照最新截图核对目标和坐标（直接用图上像素，不换算），或改用控件编号、菜单、键盘；再无变化就停下报告卡点。' : web ? `网页连续打不开或超时。不要再试同一网站，换${vendorOf(modelSelection)!.search ? '搜索结果里的其他' : '别的'}来源或国内能打开的站点。` : pointing >= 7 ? '已在同一窗口连续点击或拖动多次。若是可选调整，立即跳过，转到下一项。若属于必做步骤但无效，换用原生批量操作或其他控件。' : stalled ? '近期反复停在相似界面。若用户要求的结果没有实质进展，立即放下当前局部调整，先完成其余必需项；仅当它挡住后续步骤才换路径。不要重放已发出的操作。' : '任务已进行多轮，先核对还缺哪项必需结果。'
@@ -1117,33 +1113,6 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
     }
     return result
   })
-  // The last screenshot a successful program kept for the model gets the local
-  // scan of that same image: its targets in its own pixels. Any timeout,
-  // failure or stop returns the result exactly as DSH decided it.
-  async function scan(content: readonly { type: string }[], signal: AbortSignal) {
-    const image = content.findLast((c): c is ImageBlock => c.type === 'image')
-    const path = image && ctx.get('attachments')?.imageHostPath(image.attachment)
-    if (!path || signal.aborted) return void expLog('scan', { scanStatus: 'skipped' })
-    const t0 = Date.now()
-    // DSH stores immutable image objects by hash. Reuse OCR for an exact
-    // duplicate only, still returning the actual screenshot and its coordinates.
-    const progress = current?.progress
-    const id = digest(path)
-    if (progress?.lastFrame?.id === id) {
-      expLog('scan', { scanStatus: 'reused' })
-      return progress.lastFrame.table
-    }
-    const stdout = await scanImage(path, signal, scanLimit)
-    const scanMs = Date.now() - t0
-    if (stdout === undefined) return void expLog('scan', { scanStatus: signal.aborted ? 'stopped' : scanMs >= scanLimit ? 'timeout' : 'error', scanMs })
-    const header = scanHeader(image.attachment.width, image.attachment.height)
-    const table = stdout.trim().slice(0, 2500 - header.length - 1)
-    expLog('scan', { scanStatus: 'ok', scanMs, scanItems: table ? table.split('\n').length : 0 })
-    if (!table || signal.aborted) return
-    const result = `${header}\n${table}`
-    if (progress) progress.lastFrame = { id, table: result }
-    return result
-  }
   ctx.on('tools/post-execute', async (exec, result, next) => {
     const run = runs.get(exec.token)
     if (run && !exec.parent) runs.delete(exec.token)
@@ -1210,30 +1179,15 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
       const absent = content.map(c => c.type === 'text' ? c.text.match(new RegExp('「[^」\\n]{1,60}' + absentTail))?.[0] : undefined).find(Boolean)
       content.splice(0, content.length, ...content.filter(c => c.type === 'image'), { type: 'text' as const, text: snap.digest + (absent ? '\n' + absent : '') })
     }
-    const table = !result.isError && s && s.agent === exec.agent && s.view.phase === 'active' && !s.failure && !s.teach
-      ? await scan(content, exec.signal) : undefined
-    // Reuse the existing read. No extra screenshots or tool calls, and no
-    // screen text retained. Compare the visible labels without pixel jitter.
+    const image = content.findLast((c): c is ImageBlock => c.type === 'image')
+    const header = !win && image && !exec.signal.aborted && !result.isError && s && s.agent === exec.agent && s.view.phase === 'active' && !s.failure && !s.teach
+      ? shotHeader(image.attachment.width, image.attachment.height) : undefined
     const progress = s?.progress
     if (s && progress && s.agent === exec.agent && s.step?.tools === exec.toolStep && !s.step?.preview && !exec.signal.aborted) {
       progress.since++
       // Finding and opening the target before the first input of the task is no stall.
       progress.reads = run.input || !s.tally?.inputs ? 0 : progress.reads + 1
-      const labels = Array.from((table ?? "").matchAll(/「([^」]+)」/gu), m => m[1]).sort()
-      let view = run.tree
-      if (labels?.length) {
-        const target = digest(run.seen?.appHandle, run.seen?.windowId)
-        const words = new Set(labels.map(word => digest(word)))
-        const anchor = progress.anchor
-        // Minor edits and cursor movement change OCR output without leaving
-        // the same screen. Compare to a fixed anchor to avoid gradual drift.
-        const common = anchor?.target === target ? [...words].filter(word => anchor.labels.has(word)).length : 0
-        if (anchor && common >= 0.8 * Math.max(words.size, anchor.labels.size)) view = anchor.digest
-        else {
-          view = digest(target, labels)
-          progress.anchor = { target, labels: words, digest: view }
-        }
-      }
+      const view = run.tree
       if (view) {
         progress.recent.push(view)
         if (progress.recent.length > 6) progress.recent.shift()
@@ -1247,7 +1201,7 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
       }
       // A pixel click at about the same point of the same window that leaves that window's very
       // same screenshot (stored by content hash) round after round. Another window, action or point starts over.
-      const after = run.shown || run.shot > run.input ? content.findLast((c): c is ImageBlock => c.type === 'image') : undefined
+      const after = run.shown || run.shot > run.input ? image : undefined
       const shotOf = run.shown ? run.last && digest(run.last.appHandle, run.last.windowId) : run.shotOf
       const click = run.click && shotOf === run.click.win ? run.click : undefined
       const frame = click && after ? digest(ctx.get('attachments')?.imageHostPath(after.attachment) ?? after.attachment) : undefined
@@ -1258,7 +1212,7 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
       if (!progress.still) delete progress.warned
       if (progress.still >= 5 && !s.failure) { s.failure = tr(stuck); show(s, 'active', s.failure); expLog('stuck') }
     }
-    const extra = [run.extra, table].filter((t): t is string => !!t).map(text => ({ type: 'text' as const, text }))
+    const extra = [run.extra, header].filter((t): t is string => !!t).map(text => ({ type: 'text' as const, text }))
     return extra.length || run.shown || snap ? { ...decision, content: [...content, ...extra] } : decision
   })
 

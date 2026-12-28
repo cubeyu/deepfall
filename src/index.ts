@@ -126,7 +126,7 @@ export function apply(ctx: Context) {
   const presses = new AsyncLocalStorage<{ button: string, submitted?: boolean }>()
   let borrowing = 0, typing = 0
   const displayBorrow = () => panel.send({ type:'borrow', on:!!(borrowing || held.size), typing:typing > 0 })
-  const controller = installControl(ctx, () => panel.names(), () => panel.apps(), () => panel.context(), (path, signal, ms) => panel.scan(path, signal, ms), blocklist, (agent, view, reply, kind, mark) => {
+  const controller = installControl(ctx, () => panel.names(), () => panel.apps(), () => panel.context(), blocklist, (agent, view, reply, kind, mark) => {
     if (session?.agent !== agent) return
     if (view.phase !== 'active' && held.size) { held.clear(); displayBorrow() }
     if (view.phase === 'ready') lastDoneAt = Date.now()
