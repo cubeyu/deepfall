@@ -60,7 +60,7 @@ type Click = { win: string, x: number, y: number }
 type Run = { last?: Target, seen?: Target, extra?: string, n: number, input: number, shot: number, sent: number, tree?: string, read?: Target,
   click?: Click, shotOf?: string, snap?: boolean, unpasted?: boolean,
   scrolls?: { target: string, count: number }, pixel?: boolean, shown?: ContentBlock[],
-  refresh?: (content: readonly { type: string }[]) => Promise<void> }
+  shots?: (Required<Target> & { id: string, n: number })[], refresh?: (content: readonly ContentBlock[]) => Promise<void> }
 type Control = {
   auto?: { requests: number, reason?: 'stall' | 'limit' }
   agent: Agent
@@ -70,6 +70,7 @@ type Control = {
   step?: Step
   progress?: {
     seen: Set<string>, views: Set<string>, repeats: number, reads: number, since: number, stale: number, recent: string[]
+    surface?: Target
     pointing?: { target: string, count: number }
     lastFrame?: { id: string, table: string }
     anchor?: { target: string, labels: Set<string>, digest: string }
@@ -290,7 +291,7 @@ const macRefresh = String.raw`
   const key = selector.toLowerCase()
   const alive = (await cua.listApps()).filter(a => a.isRunning && a.pid &&
     [a.id, a.identity, String(a.pid), a.displayName].some(v => v && v.toLowerCase() === key))
-  const exited = () => inspect("目标应用已退出运行，不再读取它的窗口。")
+  const exited = () => !only && inspect("目标应用已退出运行，不再读取它的窗口。")
   if (!alive.length) return exited()
   if (alive.length !== 1) return
   // Closing the last window may end the process between listApps and any later read.
@@ -301,9 +302,9 @@ const macRefresh = String.raw`
   async function observe() {
   const app = await cua.getApp(String(alive[0].pid))
   if (app.appHandle !== appHandle) return
+  if (only) return report(app, pending)
   const whole = true, rest = () => app // Read once a window is gone or empty: the app itself, which is its focused window.
   let target = windowId ? await app.getWindow(windowId) : app
-  const known = (globalThis.dfKnown ??= {})[appHandle] ?? listed
   // Read until two diffs in a row agree, at most cap ms. A window of the same app that appears
   // meanwhile (a form, a panel) is read instead. One changed diff is the whole change since the action.
   let added, diff, bare, closed, moves = 0
@@ -319,17 +320,16 @@ const macRefresh = String.raw`
   const back = () => bare && !closed && app.getWindow(windowId).then(w => w.getAccessibilityTree()).catch(() => {})
   const settled = await dfSettle(async i => {
     const all = await app.getWindows(), wins = all.filter(w => w.isOnScreen && w.onCurrentSpace !== false)
-    globalThis.dfKnown[appHandle] = wins.map(w => w.windowId)
-    added = known && wins.find(w => !known.includes(w.windowId) && w.windowId !== windowId && w.bounds.width >= 160 && w.bounds.height >= 120)
+    added = arrivals(wins)
     await swap(all)
-    if (added || failed) return true
+    if (added.length || failed) return true
     let d = await look().catch(async e => { if (await swap(await app.getWindows())) return look(); throw e })
     if (whole && windowId && !bare && !d.trim()) { bare = true; target = app; d = await look() }
     const quiet = /^There has been no change/.test(d)
     if (!quiet) { moves++; diff = d }
     return i > 0 && quiet && !(bare && !moves && !closed)
   }, cap).finally(back)
-  if (added) try { return inspect("新窗口 " + added.windowId + "「" + added.title.slice(0, 60) + "」：\n" + await dfFind(await app.getWindow(added.windowId), [], limit)) } catch {}
+  if (added.length) return report(app, added)
   if (!failed) {
     if (pixel && windowId && (pixel > 1 || !moves)) try { const shot = await (bare && !closed ? await app.getWindow(windowId) : target).getScreenshot(); inspect(note); return say(shot) } catch {}
     if (!moves && !closed) return inspect(read ? "程序读取之后画面没有再变化。" : "画面未变化：动作后控件树与动作前相同。")
@@ -342,10 +342,29 @@ const macRefresh = String.raw`
 // pixel 1: the last input went to a coordinate and nothing was shot since, so an
 // unchanged tree gets the window's screenshot; 2: this task already screenshot the window, so it does anyway.
 // read: the program itself read this window after its last input, the baseline an unchanged tree is against.
-export function refresh(selector: string, appHandle: string, windowId: string | undefined, failed: boolean, pixel: number, listed?: string[], read?: boolean, used?: string[]) {
+export function refresh(selector: string, appHandle: string, windowId: string | undefined, failed: boolean, pixel: number, listed?: string[], read?: boolean, used?: string[], only = false, shown: string[] = []) {
   return String.raw`
-await (async ({ selector, appHandle, windowId, limit, failed, pixel, note, listed, read, cap }) => {${win ? winPick(used) : macRefresh}
-})(${JSON.stringify({ selector, appHandle, windowId, limit: refreshLimit, failed, pixel, note: shotNote, listed, read, cap: settleLimit })})
+await (async ({ selector, appHandle, windowId, limit, failed, pixel, note, listed, read, cap, only, shown }) => {
+  const cache = globalThis.dfKnown ??= {}, known = cache[appHandle] ?? listed
+  const arrivals = wins => {
+    cache[appHandle] = wins.map(w => w.windowId)
+    return wins.filter(w => known && !known.includes(w.windowId) && !shown.includes(w.windowId) && (only || w.windowId !== windowId)
+      && w.bounds.width >= ${win ? 32 : 160} && w.bounds.height >= ${win ? 16 : 120})
+  }
+  let pending
+  if (only) {
+    const all = await tools.cua({ method: "listWindows", params: { appHandle } })
+    pending = arrivals(all.filter(w => w.isOnScreen && w.onCurrentSpace !== false))
+    if (!pending.length) return
+  }
+  const title = w => "新窗口 " + w.windowId + "「" + w.title.slice(0, 60) + "」"
+  const report = async (app, added) => {
+    for (const w of added) try {
+      const tree = await (await app.getWindow(w.windowId)).getAccessibilityTree({ maxElements: 400 })
+      inspect(title(w) + "：\n" + dfBrief(${win ? 'JSON.parse(tree).tree' : 'tree'}, [], limit))
+    } catch { cache[appHandle] = cache[appHandle].filter(id => id !== w.windowId) }
+  }${win ? winPick(used) : macRefresh}
+})(${JSON.stringify({ selector, appHandle, windowId, limit: refreshLimit, failed, pixel, note: shotNote, listed, read, cap: settleLimit, only, shown })})
 `
 }
 
@@ -1035,10 +1054,8 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
     return result
   })
 
-  // After every program that dispatched input, and after a failed program
-  // that already addressed a window, read that window in the same persistent
-  // sandbox, so the cua object keeps the newest snapshot, and append a bounded
-  // result. The model then acts on current ids without a plain read turn.
+  // Look for new windows even on read-only steps. Read an action back in the
+  // same sandbox unless the program already showed its target after the input.
   const runs = new Map<ToolExecutionToken, Run>()
   const refreshing = win ? new Map<ToolExecutionToken, Set<string>>() : undefined
   ctx.on('tools/execute', async (exec, next) => {
@@ -1054,7 +1071,8 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
     try { result = await next() }
     catch (error) { runs.delete(exec.token); throw error }
     const failed = result.isError
-    const target = failed ? run.last ?? run.seen : run.last
+    const target = run.last ?? run.seen ?? s.progress?.surface
+    if (s.progress) s.progress.surface = target
     // Images the program inspected join its content only after this hook
     // (dsh-tool-registry-ptc projectContent, applied before post-execute), so
     // the read is decided there, against the content the model will see.
@@ -1064,17 +1082,16 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
       if (!target || !selector || exec.signal.aborted || current !== s || !step ||
           step.tools !== exec.toolStep || step.localId === exec.callId || s.failure || s.view.phase !== 'active' ||
           !exec.definition || s.teach) return
-      // The program already showed a screenshot taken after its last input:
-      // that is the newest view, so no second wait and read of the same window.
-      if (!failed && run.shot > run.input && content.some(c => c.type === 'image')) return void expLog('refresh', { skipped: 'shown' })
-      const pixel = !failed && run.pixel && run.shot <= run.input && target.windowId
+      const shots = run.shots?.filter(t => t.appHandle === target.appHandle && content.some(c => c.type === 'image' && c.attachment.attachmentId === t.id)) ?? []
+      const only = !failed && (!run.last || shots.some(t => t.n > run.input && t.windowId === target.windowId))
+      const pixel = !failed && !only && run.pixel && target.windowId
       const read = run.read?.appHandle === target.appHandle && run.read.windowId === target.windowId
       const used = s.used
       const t0 = Date.now()
       try {
         refreshing?.set(exec.token, new Set())
         const value = await exec.definition.execute({ code: refresh(selector, target.appHandle, target.windowId, failed,
-          pixel ? s.progress?.drawn?.has(digest(target.appHandle, target.windowId)) ? 2 : 1 : 0, s.windows.get(target.appHandle), read, used),
+          pixel ? s.progress?.drawn?.has(digest(target.appHandle, target.windowId)) ? 2 : 1 : 0, s.windows.get(target.appHandle), read, used, only, shots.map(t => t.windowId)),
           description: failed ? '读取报错后的窗口摘要' : '读取操作后的窗口变化' }, exec as ToolRunContext) as { logs?: unknown }
         if (win) s.windows.delete(target.appHandle) // The sandbox now holds the last list for the next action.
         const text = Array.isArray(value?.logs) ? value.logs.join('').trim() : ''
@@ -1384,7 +1401,12 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
     }
     if (run) {
       run.n++
-      if (op.method === 'screenshot') { run.shot = run.n; run.shotOf = digest(op.params.appHandle, op.params.windowId) }
+      if (op.method === 'screenshot') {
+        const { appHandle, windowId } = op.params
+        run.shot = run.n; run.shotOf = digest(appHandle, windowId)
+        const id = result.content.find(c => c.type === 'image')?.attachment.attachmentId
+        if (id) (run.shots ??= []).push({ appHandle, windowId, id, n: run.n })
+      }
       if (op.method === 'screenshot' && s.progress) (s.progress.drawn ??= new Set()).add(digest(op.params.appHandle, op.params.windowId))
       if ((op.method === 'getState' || op.method === 'screenshot') &&
           run.scrolls?.target === digest(op.params.appHandle, op.params.windowId)) delete run.scrolls

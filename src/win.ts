@@ -47,9 +47,8 @@ export const winPick = (used: string[] = []) => String.raw`
   // Windows: read back through the very object the program selected; never select again.
   const app = globalThis.dfApps?.[appHandle]
   if (!app) return
-  const cache = globalThis.dfKnown ??= {}, known = listed ?? cache[appHandle]
+  if (only) return report(app, pending)
   const seen = new Map(), plain = text => text.replace(${winRowId}, "$1")
-  const title = w => "新窗口 " + w.windowId + "「" + w.title.slice(0, 60) + "」"
   const baselines = new Map()
   let added, stop, closed, current
   const look = async id => {
@@ -63,29 +62,27 @@ export const winPick = (used: string[] = []) => String.raw`
     const all = await app.getWindows().catch(() => null)
     if (!all) return stop = "目标应用的窗口读不到了，可能已经退出；这一步的结果未核实，不要重放。"
     const wins = all.filter(w => w.isOnScreen && w.onCurrentSpace !== false)
-    const on = cache[appHandle] = wins.map(w => w.windowId)
-    const fresh = wins.filter(w => known && !known.includes(w.windowId) && w.windowId !== windowId && w.bounds.width >= 32 && w.bounds.height >= 16)
+    const fresh = arrivals(wins), on = cache[appHandle]
     for (const w of fresh) seen.set(w.windowId, w.title.slice(0, 60))
     closed = windowId && !all.some(w => w.windowId === windowId)
     const original = closed ? ${JSON.stringify(used)}.find(id => on.includes(id)) ?? (on.length === 1 ? on[0] : undefined) : windowId
-    let probe, view
     if (fresh.length > 1) {
-      probe = fresh.find(w => w.windowId === added?.windowId)?.windowId ?? original
-      if (probe) view = await look(probe).catch(() => undefined)
-      added = fresh.find(w => w.windowId === view?.focus)
-      if (!added) return stop = fresh.map(title).join("\n")
-    } else added = fresh[0]
+      // Leave the focused window's numbered snapshot current.
+      const focus = original && await look(original).then(v => v.focus, () => undefined)
+      return stop = fresh.sort((a, b) => Number(a.windowId === focus) - Number(b.windowId === focus))
+    }
+    added = fresh[0]
     const id = added?.windowId ?? original
     if (!id) throw Error("no window to read")
     const last = current
-    try { current = id === probe ? view : await look(id) } catch (e) {
+    try { current = await look(id) } catch (e) {
       if (retry && !(await app.getWindows()).some(w => w.windowId === id)) return observe(false)
       throw e
     }
     return failed || current.id === last?.id && current.text === last.text
   }
   const settled = await dfSettle(() => observe(true), cap)
-  if (stop) return inspect(stop)
+  if (stop) return Array.isArray(stop) ? report(app, stop) : inspect(stop)
   const { tree, text, cut, partial, focus } = current
   const before = baselines.get(current.id), original = !added && !closed
   const same = text === before?.text
