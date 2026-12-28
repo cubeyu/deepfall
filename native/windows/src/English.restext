@@ -250,6 +250,7 @@ MIT，见 LICENSE-ARTWORK=MIT, see LICENSE-ARTWORK
 说话由 {0} 识别。={0} turns your speech into text.
 
 ; ---- the office extension ----
+办公文档直编装好了，后台正在重启生效。=Installed. Restarting the background service to turn it on…
 办公文档直编（Word / Excel / PPT）=Edit Office files in place (Word, Excel, PowerPoint)
 默认在后台安装。装好后，你点名的 Word、表格和演示文稿可以直接在文件里批量修改，一次改完更准。下载约 35 MB，占用约 110 MB，安装版和便携版共用，卸载 Deepfall 时保留，只在这里卸载=Installs in the background by default. Name a Word, Excel, or PowerPoint file, and Deepfall makes all the changes right in the file in one go. It's about a 35 MB download and takes 110 MB. The installed and portable versions share it. Uninstalling Deepfall leaves it in place, so remove it here.
 一键安装=Install

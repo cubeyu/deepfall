@@ -122,7 +122,6 @@ final class Settings: NSObject, ObservableObject, NSWindowDelegate {
     // The host closes its session first and answers `restart`; writing the login
     // item then restarts it with the chosen account, and the new panel reopens here.
     func restart(_ pane: Pane? = .account, saying: String = tr("正在重启后台…"), by action: String = "restart", of whom: String? = nil) {
-        silentRestart = saying.isEmpty
         busy = saying
         leaving = action == "leave" && whom == nil
         if let pane { UserDefaults.standard.set(pane.rawValue, forKey: "settings.reopen") }
@@ -135,12 +134,11 @@ final class Settings: NSObject, ObservableObject, NSWindowDelegate {
         restarting = nil
         setup.keepAccount = false
         UserDefaults.standard.removeObject(forKey: "settings.reopen")
-        if silentRestart { silentRestart = false; return }
         busy = tr("后台没有重启成功，请再试一次，也可以点菜单栏图标里的“重启后台”。")
         app.say(tr("后台没有重启成功，请重试"))
     }
     // Set while the host gives the trial up; the next launch says who answers from then on.
-    private var leaving = false, silentRestart = false
+    private var leaving = false
     func relaunch() {
         if leaving { UserDefaults.standard.set(true, forKey: "trial.left") }
         setup.activate { [weak self] ok in
@@ -149,8 +147,7 @@ final class Settings: NSObject, ObservableObject, NSWindowDelegate {
         }
     }
 
-    // The optional office extension: the plugin's script installs or removes its own Python (bin/deepfall office), then
-    // the host restarts to take it up or drop it. A run goes on while this window is closed; 取消 ends it and its downloads.
+    // New sessions pick up the extension without interrupting the current conversation.
     static let officeDir = ProcessInfo.processInfo.environment["DEEPFALL_OFFICE_VENV"] ?? NSHomeDirectory() + "/.local/share/deepfall/office-venv"
     @Published var officeNote = ""
     @Published var officeSeconds = 0
@@ -166,24 +163,16 @@ final class Settings: NSObject, ObservableObject, NSWindowDelegate {
         officeMB = FileManager.default.fileExists(atPath: Settings.officeDir + "/bin/python")
             ? Int(Settings.output("/usr/bin/du", ["-sm", Settings.officeDir]).split(separator: "\t").first ?? "") ?? 0 : nil
     }
-    private var automatic = false, officeRetry: Timer?
-    private(set) var officePending = false
+    private var officeRetry: Timer?
     func autoOffice() {
         guard !UserDefaults.standard.bool(forKey: "office.skip"), !FileManager.default.fileExists(atPath: Settings.officeDir + "/bin/python"),
               ProcessInfo.processInfo.environment["DEEPFALL_OFFICE_PYTHON"] == nil else { return }
-        office("install", reopen: nil)
+        office("install", automatic: true)
     }
     private func retryOffice() {
         officeRetry = Timer.scheduledTimer(withTimeInterval: 1800, repeats: false) { [weak self] _ in self?.autoOffice() }
     }
-    func settleOffice(quiet: Bool = false) {
-        guard officePending, officeJob == nil, restarting == nil, app.free, !app.busy, !app.holding,
-              !app.panel.editing, app.voice == nil, !app.awaitingPermission, !automatic || quiet && !window.isVisible else { return }
-        officePending = false
-        setup.keepAccount = true
-        if automatic { restart(nil, saying: "") } else { restart(window.isVisible ? pane : nil) }
-    }
-    func office(_ verb: String, reopen: Pane? = .experience) {
+    func office(_ verb: String, automatic: Bool = false) {
         if verb == "cancel" {
             UserDefaults.standard.set(true, forKey: "office.skip")
             if let job = officeJob, job.isRunning { job.terminate() }
@@ -191,7 +180,6 @@ final class Settings: NSObject, ObservableObject, NSWindowDelegate {
         }
         guard officeJob == nil else { return }
         officeRetry?.invalidate()
-        automatic = reopen == nil
         if !automatic { UserDefaults.standard.set(verb == "uninstall", forKey: "office.skip") }
         let p = Process(), out = Pipe()
         p.executableURL = URL(fileURLWithPath: Setup.tool)
@@ -216,11 +204,12 @@ final class Settings: NSObject, ObservableObject, NSWindowDelegate {
                 self.officeClock?.invalidate()
                 self.officeSize()
                 self.officeNote = p.terminationStatus == 0 ? "" : last.isEmpty ? tr("没装好，请重试。") : last
-                // Installed or removed: the host picks the change up at its next start.
-                if p.terminationStatus == 0 {
-                    self.officePending = true
-                    if self.automatic { self.app.render() } else { self.settleOffice() }
-                } else if verb == "install" { self.retryOffice() }
+                if p.terminationStatus != 0 { if verb == "install" { self.retryOffice() }; return }
+                if !automatic, self.restarting == nil, self.app.free, !self.app.busy, !self.app.holding,
+                   !self.app.panel.editing, self.app.voice == nil, !self.app.awaitingPermission {
+                    self.setup.keepAccount = true
+                    self.restart(self.window.isVisible ? self.pane : nil)
+                }
             }
         }
         officeNote = verb == "install" ? tr("安装中：选下载来源") : tr("正在卸载")
@@ -684,7 +673,7 @@ struct SettingsView: View {
                 else if model.officeMB != nil { Button(tr("卸载")) { model.office("uninstall") } }
                 else { Button(tr("一键安装")) { model.office("install") }.buttonStyle(.borderedProminent).tint(whaleBlue) }
             }
-        } header: { Text(tr("可选扩展")) } footer: { caption(tr("装好后，你点名的 Word、表格和演示文稿可以直接在文件里批量修改，一次改完更准。下载约 40 MB，占用约 120 MB，只放在它自己的文件夹里，不碰系统 Python，随时可卸载；装好或卸载后自动重启后台生效。")) }
+        } header: { Text(tr("可选扩展")) } footer: { caption(tr("装好后，你点名的 Word、表格和演示文稿可以直接在文件里批量修改，一次改完更准。下载约 40 MB，占用约 120 MB，只放在它自己的文件夹里，不碰系统 Python，随时可卸载。自动装好后，新对话就能用。")) }
     }
 
     var unleveled: Bool { setup.vendor == "custom" && (model.host["levels"] as? [String] ?? []).isEmpty }
