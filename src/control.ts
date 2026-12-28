@@ -62,7 +62,7 @@ type Run = { last?: Target, seen?: Target, extra?: string, n: number, input: num
   scrolls?: { target: string, count: number }, pixel?: boolean, shown?: ContentBlock[],
   refresh?: (content: readonly { type: string }[]) => Promise<void> }
 type Control = {
-  auto?: { requests: number, lastLow?: number }
+  auto?: { requests: number, reason?: 'stall' | 'limit' }
   agent: Agent
   view: Status
   revision: number
@@ -671,7 +671,7 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
       (progress.recent.length >= 5 && new Set(progress.recent).size <= 2))
     if (decision.kind !== 'reject' && progress && progress.since >= (still || web ? 0 : stalled ? 6 : 16) &&
         s.step?.signal === signal && !signal.aborted && !fresh && !s.failure && !s.outcome && !s.reply && !s.teach) {
-      if (stalled && s.auto) s.auto.lastLow = undefined
+      if (stalled && s.auto) s.auto.reason ??= 'stall'
       expLog('notice', { turn, pointing, repeats: progress.repeats, reads: progress.reads, rounds: progress.since, stalled: !!stalled })
       // Stuck or going round: the pet shows it, with no line in the drawer.
       if (stalled) trace(agent, pet(s, 'error'))
@@ -783,11 +783,11 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
     // Pre-step notices arrive after DSH fixes the selection. Change only the outgoing request.
     if (s.auto) {
       const a = s.auto, request = ++a.requests
-      const reason = request === 1 ? 'first' : !a.lastLow ? 'stall' : request - a.lastLow > 10 ? 'every' : undefined
-      if (reason) a.lastLow = request
-      const effort = brandString<ReasoningEffortId>(reason ? 'low' : 'off')
-      expLog('effort', { request, effort, reason })
-      options = { ...options, reasoningEffort: effort, signal: AbortSignal.any([step.signal]), messages: withThinking(options.messages) }
+      if (request > 10) a.reason ??= 'limit'
+      const effort = a.reason || request === 1 ? 'low' : 'off'
+      expLog('effort', { request, effort, reason: a.reason ?? (request === 1 ? 'first' : 'fast') })
+      options = { ...options, reasoningEffort: brandString<ReasoningEffortId>(effort), signal: AbortSignal.any([step.signal]),
+        messages: effort === 'off' ? options.messages : withThinking(options.messages) }
     }
     step.started ??= Date.now()
     const budget = options.reasoningEffort === 'off' ? 18000 : 60000
