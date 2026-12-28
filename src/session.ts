@@ -1,3 +1,4 @@
+import { isUtf8 } from 'node:buffer'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import type { Context } from '@deepseek-ai/cordis'
@@ -87,11 +88,14 @@ export async function openPanelSession(ctx: Context, own: ToolDefinition[] = [],
       if (!teach) agentCtx.on('fs/edit-intent', async (target, actor, next) => {
         const call = actor as ToolRunContext | undefined
         if (call?.agent?.session.id !== id || call.host || call.name !== 'edit') return next()
-        const text = await agentCtx.get('fs')!.readBytes(target, call.signal, Number.MAX_SAFE_INTEGER)
-          .then(b => b.includes(0) ? '' : new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(b))
-          .catch(e => e.cause?.code === 'EPERM' ? Promise.reject(e.cause) : '')
+        const bytes = await agentCtx.get('fs')!.readBytes(target, call.signal, 10 * 1024 * 1024).catch(e => {
+          if (e.code === 'FS_TOO_LARGE') throw Error('文件太大，改用命令改。')
+          throw e.cause?.code === 'EPERM' ? e.cause : e
+        })
+        if (bytes.includes(0) || !isUtf8(bytes)) return next()
+        const text = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('utf8')
         if (text.startsWith('\uFEFF')) throw Error('这个文件开头带 BOM，edit 会把它去掉。改用命令改，并保住 BOM 和换行。')
-        if (!text.slice(0, 4096).includes('\n') && text.includes('\r\n')) throw Error('edit 会把这个文件的换行改掉。改用命令改，并保住原来的换行。')
+        if (text.includes('\r\n') && (!text.slice(0, 4096).includes('\n') || /(?<!\r)\n/.test(text))) throw Error('edit 会把这个文件的换行改掉。改用命令改，并保住原来的换行。')
         return next()
       })
       // Host-level tools (MCP servers, other plugins), also ones that connect
