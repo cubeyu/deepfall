@@ -36,7 +36,7 @@ export const noWindow = 'resolve window ID failed with error -25201'
 
 const incomplete = String.raw`/^\s*(Accessibility tree truncated|Window discovery incomplete|\[(Child list incomplete|One child could not be read))/m`
 const mentioned = (head: string, name: string, pc: boolean, fold = true) => name.length > 1 && head.toLowerCase().includes(name.toLowerCase())
-  && (pc || /\p{Script=Han}/u.test(name) || new RegExp('(?<![a-zA-Z0-9])' + RegExp.escape(name) + '(?![a-zA-Z0-9])', fold ? 'i' : '').test(head))
+  && (pc || /\p{Script=Han}/u.test(name) || new RegExp('(?<![a-zA-Z0-9./_-])' + RegExp.escape(name) + '(?![a-zA-Z0-9./_-])', fold ? 'i' : '').test(head))
 
 const windowTargets = String.raw`
   const windows = (await app.getWindows()).filter(w => w.isOnScreen && w.onCurrentSpace !== false)
@@ -434,8 +434,10 @@ export type Front = { name: string, id: string, pid: number, windowId?: string }
 export function discover(text: string, names: ReadonlyMap<string, string>, front?: Front, order: Front[] = [], teach = false, last?: string, catalog?: () => readonly Known[]) {
   const head = text.split(/[，,。；;\n]/u, 1)[0].slice(0, 120)
   const all = new Map(names)
-  if (!win && catalog) for (const app of catalog()) for (const name of [app.name, ...app.aliases])
-    all.set(name, (all.get(name) ?? app.id) === app.id ? app.id : '')
+  if (!win && catalog) for (const app of catalog()) {
+    if (app.id.startsWith('com.apple.')) continue
+    for (const name of [app.name, ...app.aliases]) all.set(name, (all.get(name) ?? app.id) === app.id ? app.id : '')
+  }
   const fold = /\p{Script=Han}/u.test(text)
   const aliases = [...all].filter(([name, id]) => id && mentioned(head, name, win, fold))
   // Generic words from the request: quoted text, codes such as order numbers, short phrases.
