@@ -491,9 +491,10 @@ export function apply(ctx: Context) {
       if (pass && key !== 'sol') return say(tr('请说清用试用 Sol 还是试用 Astra。'))
       key = pass ? trial!.model : 'openai'
     }
-    const target = choiceVendor(key)
+    const source = key === 'deepseek-official' || key === 'deepseek-account' ? key : undefined
+    const target = choiceVendor(source ? 'deepseek' : key)
     const route = target && await connected(ctx, target)
-    if (!target || !route) return say(tr(unavailable))
+    if (!target || !route || source && route.provider !== source) return say(tr(unavailable))
     if (target.id === 'trial') {
       const failure = trialFailure(await readTrial())
       if (failure) return say(complaint(target, { fault: failure }))
