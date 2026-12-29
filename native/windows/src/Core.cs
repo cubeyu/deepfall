@@ -97,19 +97,16 @@ namespace Deepfall
                 bool markdown = File.Exists(log) && (File.ReadLines(log).ElementAtOrDefault(2) ?? "").StartsWith("Deepfall ");
                 if (!original && !markdown) continue;
                 var images = Path.Combine(path, "截图");
-                foreach (var image in Matching(images, @"^screen-[0-9]+\.(png|jpg|webp|gif)$"))
+                if (original) foreach (var image in Matching(images, @"^screen-[0-9]+\.(png|jpg|webp|gif)$"))
                 {
                     Check(image);
                     if (!File.Exists(image)) continue;
-                    var link = "](截图/" + Path.GetFileName(image) + ")";
-                    if (original)
                     {
                         using var sha = System.Security.Cryptography.SHA256.Create();
                         using var file = File.OpenRead(image);
                         var hash = BitConverter.ToString(sha.ComputeHash(file)).Replace("-", "").ToLowerInvariant();
                         if (!File.ReadLines(raw).Any(line => line.Contains("\"attachmentId\":\"sha256:" + hash + "\""))) continue;
                     }
-                    else if (!File.ReadLines(log).Any(line => line.Contains(link))) continue;
                     Remove(image);
                 }
                 Empty(images);
@@ -119,9 +116,15 @@ namespace Deepfall
             }
             Empty(folder);
         }
-        public static bool Clear(string root)
+        public static void CheckWorkspace(string root)
         {
             if (!Path.IsPathRooted(root)) throw new IOException("Missing local data folder");
+            // A junction here may point back into the very logs or components we would remove.
+            Check(Path.Combine(root, "Data", "cwd"));
+        }
+        public static bool Clear(string root)
+        {
+            CheckWorkspace(root);
             var data = Path.Combine(root, "Data");
             var home = Path.Combine(data, "home");
             var profiles = Path.Combine(home, "profiles");

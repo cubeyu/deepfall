@@ -528,10 +528,13 @@ namespace Deepfall
                 Say($"请先结束任务或等待安装完成。");
                 return;
             }
-            Program.AfterExit = () => ClearLocal(installed);
+            var root = System.IO.Path.Combine(Paths.Local, "Deepfall");
+            try { Cleanup.CheckWorkspace(root); }
+            catch (Exception) { Say($"工作目录有链接或无法访问。未清理，请检查后重试。"); return; }
+            Program.AfterExit = () => ClearLocal(installed, root);
             panel.Quit();
         }
-        static void ClearLocal(bool installed)
+        static void ClearLocal(bool installed, string root)
         {
             var updater = System.IO.Path.Combine(Paths.InstallRoot, "Update.exe");
             try
@@ -541,9 +544,12 @@ namespace Deepfall
                     Cleanup.Check(updater);
                     if (!System.IO.File.Exists(updater)) { MessageBox.Show(Lang.Of("找不到卸载程序，请重新安装后再试。"), "Deepfall"); return; }
                 }
-                var clean = Cleanup.Clear(System.IO.Path.Combine(Paths.Local, "Deepfall"));
+                // An in-use file must not prevent independent credential removal.
+                bool keys = true;
                 foreach (var m in Maker.All.Append(Maker.Trial).Distinct())
-                    if (!Native.DeleteSecret(m.Target) || !Native.Absent(m.Target)) throw new System.IO.IOException();
+                    keys &= Native.DeleteSecret(m.Target) & Native.Absent(m.Target);
+                var clean = Cleanup.Clear(root);
+                if (!keys) throw new System.IO.IOException();
                 if (installed)
                 {
                     Autostart.Release();

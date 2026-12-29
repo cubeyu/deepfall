@@ -112,13 +112,10 @@ clear_data() {
     [ ! -L "$log" ] && [ -f "$log" ] && head -n 3 "$log" | tail -n 1 | grep -q '^Deepfall ' || log=""
     [ -n "$raw$log" ] || continue
     for image in "$dir/截图"/screen-*; do
+      [ -n "$raw" ] || break
       [ ! -L "$image" ] && [ -f "$image" ] && printf '%s\n' "${image##*/}" | grep -Eq '^screen-[0-9]+\.(jpg|png|webp|gif)$' || continue
-      if [ -n "$raw" ]; then
-        digest=$(shasum -a 256 <"$image") || return 1
-        grep -Fq "\"attachmentId\":\"sha256:${digest%% *}\"" "$raw" || continue
-      else
-        grep -Fq "](截图/${image##*/})" "$log" || continue
-      fi
+      digest=$(shasum -a 256 <"$image") || return 1
+      grep -Fq "\"attachmentId\":\"sha256:${digest%% *}\"" "$raw" || continue
       rm -f "$image" || return 1
     done
     for file in "$log" "$raw"; do [ -z "$file" ] || rm -f "$file" || return 1; done
@@ -270,7 +267,7 @@ uninstall|uninstall-app)
   [ -n "$HOME" ] && [ "$HOME" != / ] && private_path "$plist" || exit 1
   if [ "$2" = --all ]; then
     # Custom homes and hosts (including old login items) may be shared.
-    for path in "$root/home/profiles" "$root/没做好的" "$root/skins" "$office" "$office.part"; do
+    for path in "$root/cwd" "$root/home/profiles" "$root/没做好的" "$root/skins" "$office" "$office.part"; do
       private_path "$path" || exit 1
     done
     # A fresh terminal need not have inherited the paths in the login item.
@@ -298,11 +295,13 @@ uninstall|uninstall-app)
     if up || loaded; then say "后台没有退出，请稍后重试。" "The background service is still running. Try again later." >&2; exit 1; fi
   fi
   if [ "$2" = --all ]; then
+    keys=ok
     for v in "" .openai .gemini .kimi .kimi-intl .custom .trial; do
       security delete-generic-password -a Deepfall -s "app.deepfall.api-key$v" >/dev/null 2>&1
       security find-generic-password -a Deepfall -s "app.deepfall.api-key$v" >/dev/null 2>&1
-      [ $? = 44 ] || exit 1
+      [ $? = 44 ] || keys=failed
     done
+    [ "$keys" = ok ] || exit 1
     defaults delete app.deepfall.panel 2>/dev/null
     defaults read app.deepfall.panel >/dev/null 2>&1 && exit 1
     launchctl enable "$domain/$label" 2>/dev/null || exit 1
