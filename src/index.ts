@@ -142,7 +142,14 @@ export function apply(ctx: Context) {
       lastDoneAt = Date.now()
       idle = setTimeout(() => { if (session?.agent === agent && !opening) void end().catch(() => undefined) }, idleMs)
     }
-    if (view.phase === 'ready' || view.phase === 'paused' && !view.yieldId) void refresh()
+    // A stop can publish paused then ready. Only the first settled view needs a post-task reading.
+    if (vendor?.id === 'trial' && !restarting) {
+      if (view.phase === 'active' || view.phase === 'stopping' && !closing) usedTrial = true
+      if (settled && (usedTrial || !left && !reading)) {
+        void readTrial(usedTrial)
+        usedTrial = false
+      }
+    }
     if (reply === undefined || view.phase !== 'active') {
       panel.send({ type:'status', phase:view.phase, record:settled ? task?.id : undefined, yieldId:view.yieldId, yields:view.yields, target:view.target, next:view.next, detail:notices.get(agent) ?? (reply ? tr('就绪') : view.detail) })
     }
@@ -488,12 +495,8 @@ export function apply(ctx: Context) {
     const route = target && await connected(ctx, target)
     if (!target || !route) return say(tr(unavailable))
     if (target.id === 'trial') {
-      const info = await askTrial(ctx)
-      const failure = typeof info === 'string' ? info : !info || !Number.isFinite(Date.parse(info.ends)) ? 'denied' : Date.parse(info.ends) <= Date.now() ? 'ended'
-        : !(info.left > 0) ? 'quota' : !(info.minutes > 0 || info.resets * 1000 <= Date.now()) ? 'today' : undefined
+      const failure = trialFailure(await readTrial())
       if (failure) return say(complaint(target, { fault: failure }))
-      left = info
-      newest = ++rounds
     }
     if (opening) await opening.catch(() => undefined)
     if (session && !controller.status(session.agent).canSwitch) return say(tr(busy))
@@ -660,6 +663,7 @@ export function apply(ctx: Context) {
     if (action === 'restart' || action === 'leave') {
       listening?.abort()
       restarting = true
+      left = reading = undefined
       changes++
       await end().catch(() => undefined)
       if (action === 'leave') {
@@ -789,20 +793,41 @@ export function apply(ctx: Context) {
     const { vendor: picked, trialModel } = await settings.get()
     return trial && picked === 'trial' ? complaint(trial, { fault: trialFor(trialModel) ? 'key' : 'model' }) : tr(picked === '' || picked === 'custom' ? unread : unconnected)
   }
-  // What the relay last said of the trial in use: its numbers, or the refusal that ends it.
-  let left: Left | Fault | undefined, rounds = 0, newest = 0
-  const refresh = async () => {
-    if ((await inUse())?.id !== 'trial') return
-    const round = ++rounds, said = await askTrial(ctx)
-    // Asked twice, the newer answer stays, whichever comes in last.
-    if (said && round > newest) { newest = round; left = said; await pushState() }
+  // Both trial models use one pass. Never spend a pre-task balance after settling, even if the new read fails.
+  type Balance = Left | Fault | undefined
+  let left: Balance, reading: Promise<Balance> | undefined, usedTrial = false
+  function readTrial(afterTask = false) {
+    if (reading && !afterTask) return reading
+    left = undefined
+    // Bound the whole read, including credential resolution before the relay's own fetch timeout.
+    let timer: ReturnType<typeof setTimeout>
+    const deadline = new Promise<undefined>(resolve => { timer = setTimeout(() => resolve(undefined), 5000) })
+    const request = Promise.race([askTrial(ctx), deadline]).catch(() => undefined).then(said => {
+      clearTimeout(timer)
+      if (reading !== request) return // superseded by a new task or a different pass
+      reading = undefined
+      left = said
+      void pushState()
+      return said
+    })
+    return reading = request
   }
+  const refresh = async () => {
+    if ((await inUse())?.id === 'trial' && !restarting) await readTrial()
+  }
+  const trialFailure = (info: Balance): Fault | undefined =>
+    typeof info === 'string' ? info : !info || !Number.isFinite(Date.parse(info.ends)) ? 'denied' : Date.parse(info.ends) <= Date.now() ? 'ended'
+      : !(info.left > 0) ? 'quota' : !(info.minutes > 0) ? 'today' : undefined
   // The other of 只教我 and doing it takes a session of its own.
   const changesMode = (mode?: string) => !!session && teach !== (mode === 'teach')
   // Nothing new begins once the day's time is used up, until the relay's own midnight. What is under way is finished.
   const over = async (anew: boolean) => {
     if (!anew && session && controller.continues(session.agent)) return
-    if (typeof left === 'object' && left.minutes <= 0 && Date.now() < left.resets * 1000 && (await inUse())?.id === 'trial') return complaint(trial!, { fault: 'today' })
+    if ((session ? vendor : await inUse())?.id !== 'trial') return
+    if (session && controller.status(session.agent).phase === 'stopping') await controller.settled(session.agent)
+    const info = typeof left === 'object' && left.resets * 1000 > Date.now() ? left : await readTrial()
+    const fault = trialFailure(info)
+    if (fault) return complaint(trial!, { fault })
   }
   const listener = async () => {
     const by = (await inUse())?.voice.by, vendor = vendors.find(v => v.id === by)
@@ -817,13 +842,14 @@ export function apply(ctx: Context) {
   }
   const pushState = async (refused?: string) => {
     const { thinking, vendor: picked, trialModel = trial?.model } = await settings.get(), now = await inUse()
+    const ready = await Promise.all(vendors.map(v => connected(ctx, v).catch(() => undefined)))
+    const voice = (await listener())?.id ?? null
     // The trial's row: what is left of it, or that its pass is to be asked for again, once DSH's credentials can tell.
     const row = now?.id === 'trial' ? left : !now && picked === 'trial' && ctx.get('credentials') ? trialFor(trialModel) ? 'key' : 'model' : undefined
-    const ready = await Promise.all(vendors.map(v => connected(ctx, v).catch(() => undefined)))
     // The version this host really loaded, so the panel can tell a stale plugin from its own build, and the
     // package's own skins folder: the built-in pet ships once, here, never inside the app.
     panel.send({ type:'state', provider:ready[0]?.provider, keychain:!!process.env.DEEPSEEK_API_KEY, cua:!!ctx.get('cuaAccess'), thinking:now?.levels[thinking] ? thinking : level(now, thinking), pluginVersion, pluginBuild:ownBuild, skinsDir,
-      choices:choices(ready, now), vendor:now?.id ?? (picked === '' || picked === 'custom' ? '' : null), models:vendors.map((v, i) => ({ id:v.id, name:v === trial ? trialFor(trialModel)?.name : v.name, ready:!!ready[i] })), levels:thinkingLevels.filter(l => now?.levels[l]), voice:(await listener())?.id ?? null, ...trial && { trialModel, trial:row ? trialState(row) : null }, ...refused && { refused },
+      choices:choices(ready, now), vendor:now?.id ?? (picked === '' || picked === 'custom' ? '' : null), models:vendors.map((v, i) => ({ id:v.id, name:v === trial ? trialFor(trialModel)?.name : v.name, ready:!!ready[i] })), levels:thinkingLevels.filter(l => now?.levels[l]), voice, ...trial && { trialModel, trial:row ? trialState(row) : null }, ...refused && { refused },
       custom:custom ? { url:custom.routes[0]!.url, model:custom.model } : null })
   }
   const pushPermissions = async (startup = false) => {
@@ -854,7 +880,7 @@ export function apply(ctx: Context) {
   const speech = () => panel.send({ type:'speech', on:!!ctx.get('speechToText') })
   ctx.inject(['speechToText'], () => { speech(); void pushState() })
   // A panel that asked before DSH's credentials were up gets the real answer.
-  ctx.inject(['credentials'], () => { void refresh(); void pushState() })
+  ctx.inject(['credentials'], () => { left = reading = undefined; void refresh(); void pushState() })
   ctx.inject(['cuaAnimationPreference', 'cuaInputPreference'], scope => {
     animations()
     scope.effect(() => scope.cuaInputPreference.onChange(animations))
