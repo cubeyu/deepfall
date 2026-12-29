@@ -420,6 +420,10 @@ struct OnboardingView: View {
             .padding(.horizontal, 24).padding(.vertical, 14)
         }
         .frame(width: Onboarding.size.width, height: Onboarding.size.height)
+        // Only while this card is frontmost in an already running panel. System permission windows keep their usual order.
+        .onChange(of: flow.card, initial: true) { _, card in
+            if setup.bridged { flow.window.level = card == .welcome || card == .invite ? NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1) : .normal }
+        }
         .onChange(of: setup.install) { flow.settled() }
     }
 
@@ -439,15 +443,53 @@ struct OnboardingView: View {
         }.padding(.bottom, 18)
     }
 
+    // The first frame of Bluebell ships with the welcome screen, before the host and its skins are installed.
+    @AppStorage("appearance") private var look = "bluebell"
+    func appearance<V: View>(_ id: String, _ label: String, @ViewBuilder preview: () -> V) -> some View {
+        Button {
+            if let app = NSApp.delegate as? Deepfall { app.setLook(id) } else { look = id }
+        } label: {
+            choice(selected: look == id) {
+                preview().frame(height: 52)
+                Text(tr(label)).font(.headline)
+                Spacer(minLength: 0)
+                Image(systemName: look == id ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(look == id ? whaleBlue : Color.secondary)
+            }.contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityLabel(tr(label)).accessibilityAddTraits(look == id ? .isSelected : [])
+    }
+
+    var whale: some View {
+        Group {
+            if let url = Bundle.main.url(forResource: "Whale", withExtension: "svg"), let img = NSImage(contentsOf: url) {
+                Image(nsImage: img).resizable().scaledToFit()
+            } else { Image(systemName: "water.waves").resizable().scaledToFit().foregroundStyle(whaleBlue) }
+        }
+    }
+
     var welcome: some View {
-        VStack(spacing: 14) {
-            Group {
-                if let url = Bundle.main.url(forResource: "Whale", withExtension: "svg"), let img = NSImage(contentsOf: url) {
-                    Image(nsImage: img).resizable().scaledToFit()
-                } else { Image(systemName: "water.waves").resizable().scaledToFit().foregroundStyle(whaleBlue) }
-            }.frame(width: 96, height: 96).padding(.top, 10)
-            title("Deepfall", tr("专为 DeepSeek 优化的开源版 macOS Skydive"))
-            VStack(alignment: .leading, spacing: 14) {
+        VStack(spacing: 12) {
+            HStack(spacing: 14) {
+                whale.frame(width: 56, height: 56)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Deepfall").font(.system(size: 24, weight: .semibold))
+                    Text(tr("专为 DeepSeek 优化的开源版 macOS Skydive")).foregroundStyle(.secondary)
+                }
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                Text(tr("桌面形象")).font(.headline)
+                HStack(spacing: 12) {
+                    appearance("bluebell", "桌宠蓝铃") { Image("Bluebell").resizable().scaledToFit().frame(width: 52) }
+                    appearance("capsule", "极简胶囊") {
+                        HStack(spacing: 5) {
+                            whale.frame(width: 18)
+                            Text("Deepfall").font(.caption.bold())
+                            Image(systemName: "mic.fill").foregroundStyle(whaleBlue)
+                        }.padding(.horizontal, 9).frame(height: 28).background(.regularMaterial, in: Capsule()).shadow(radius: 2)
+                    }
+                }
+            }
+            VStack(alignment: .leading, spacing: 10) {
                 point("mic.and.signal.meter", tr("按快捷键说话，或者直接打字"), tr("它替你操作眼前的应用，说错了随时改口。"))
                 point("square.on.square.dashed", tr("独立隔离，不碰你的日常 DSH"), tr("自带一套专用后台，会话、设置互不影响。"))
                 point("hand.raised", tr("你接手它正用的应用，它就让开"), tr("只在你操作它正在用的那个应用时才礼让，空闲几秒后接着做；要停就点小窗「停止」或说「停」。"))

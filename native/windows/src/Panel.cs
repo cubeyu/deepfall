@@ -231,16 +231,18 @@ namespace Deepfall
             }, Dispatcher).Start();
         }
 
+        public bool FirstSetup { get; private set; }
         public void Boot()
         {
             tray = new Tray(this);
-            Dress();
+            FirstSetup = !prefs.Onboarded;
+            if (!FirstSetup) Dress();
             if (!hotkey.Register(prefs.Hotkey)) Say($"快捷键 {prefs.Hotkey} 被别的程序占用了，在设置里换一个。", true);
             var signal = new Thread(() => { while (true) { showSignal.WaitOne(); Dispatcher.BeginInvoke(new Action(() => Toggle(true))); } }) { IsBackground = true };
             signal.Start();
             Say($"准备中…"); Prep = notice;
             host.Start();
-            Toggle(true);
+            if (!FirstSetup) Toggle(true);
             // Start at sign-in in the installed app as last chosen; a file from before the choice was kept takes what is set now.
             if (Autostart.Installed)
             {
@@ -538,6 +540,7 @@ namespace Deepfall
         // The capsule creates nothing and reads nothing. A skin that cannot show even its idle leaves the capsule, said once.
         void Dress()
         {
+            if (FirstSetup) return;   // the first page shows both looks, without a floating window over the choices
             var dir = Shelf.Folder(prefs.Appearance);
             if (pet != null && pet.Dir == dir) return;
             pet?.Dispose();
@@ -656,7 +659,15 @@ namespace Deepfall
         public void OpenSettings(string? tab, Settings? before = null)
         {
             var fresh = settings == null;
-            if (settings == null) { var s = settings = new Settings(this); s.Closed += (_, __) => { if (settings == s) settings = null; }; }
+            if (settings == null)
+            {
+                var s = settings = new Settings(this);
+                s.Closed += (_, __) => {
+                    if (settings != s) return;   // replaced after a language change
+                    settings = null;
+                    if (FirstSetup) { FirstSetup = false; Dress(); if (!PetOn) Pop(); }
+                };
+            }
             settings.Show(tab, before);
             if (fresh && IsVisible && before == null) settings.Below(this);
             if (hostUp) host.Send(new { action = "settings" });

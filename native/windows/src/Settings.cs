@@ -71,6 +71,7 @@ namespace Deepfall
             languages = Segments("language", (Lang.Follow, "跟随系统 / Follow system"), (Lang.Chinese, "中文"), (Lang.English, "English"));
         string? asked;
         // The look: which one, whether it moves, where its pictures come from; an import running keeps its staging folder.
+        readonly (string choice, RadioButton button)[] firstLooks = Segments("appearance", ("bluebell", "桌宠蓝铃"), ("capsule", "极简胶囊"));
         readonly ComboBox looks = new ComboBox { MinWidth = 200 };
         readonly Ui.ToggleSwitch motion = new Ui.ToggleSwitch();
         readonly TextBlock source = Small("");
@@ -169,7 +170,23 @@ namespace Deepfall
             ((StackPanel)prepCard.Header!).Children.Add(prepAbout);
             ((StackPanel)prepCard.Header!).Children.Add(prep);
             connection = Card(Ui.SymbolRegular.PlugConnected24, "连接状态", null, account);
-            Page("account", "模型", Ui.SymbolRegular.BrainCircuit24, invite, welcome, prepCard, makerCard, thinkingCard, keyCard, trialCard, customCard, connection);
+            if (panel.FirstSetup)
+            {
+                var capsule = new Border { CornerRadius = new CornerRadius(13), Padding = new Thickness(8, 4, 8, 4),
+                    Child = Row(Look.Whale(12), Look.Use(new TextBlock { Text = " Deepfall ", FontSize = 11 }, TextBlock.ForegroundProperty, Look.Text), Look.Use(Look.Icon(Ui.SymbolRegular.Mic24, 12), Control.ForegroundProperty, Look.Brand)) };
+                capsule.SetResourceReference(Border.BackgroundProperty, Look.Card);
+                foreach (var (choice, button) in firstLooks)
+                {
+                    var label = (string)button.Content;
+                    System.Windows.Automation.AutomationProperties.SetName(button, label);
+                    button.Content = Row(choice == "bluebell" ? new Image { Source = new System.Windows.Media.Imaging.BitmapImage(new Uri("pack://application:,,,/Bluebell.png")), Height = 50 } : (UIElement)capsule,
+                        new TextBlock { Text = label, Margin = new Thickness(8, 0, 0, 0) });
+                    button.Click += (_, __) => { if (choice != panel.Appearance) panel.SetLook(choice); };
+                }
+            }
+            Page("account", "模型", Ui.SymbolRegular.BrainCircuit24,
+                panel.FirstSetup ? Card(Ui.SymbolRegular.Emoji24, "桌面形象", null, Track(firstLooks)) : null,
+                invite, welcome, prepCard, makerCard, thinkingCard, keyCard, trialCard, customCard, connection);
             var find = Act("查找", Find, true);
             find.Height = 36;
             find.Margin = new Thickness(8, 0, 0, 0);
@@ -260,6 +277,7 @@ namespace Deepfall
             autostart.IsChecked = Autostart.Installed && Autostart.On;
             animations.IsChecked = panel.Animations;
             borrow.IsChecked = panel.MouseAllowed;
+            if (panel.FirstSetup) foreach (var (choice, button) in firstLooks) button.IsChecked = choice == panel.Appearance;
             foreach (var (choice, button) in themes) button.IsChecked = choice == panel.ThemeChoice;
             foreach (var (choice, button) in petSizes) button.IsChecked = choice == panel.PetSize;
             foreach (var (choice, button) in barSizes) button.IsChecked = choice == panel.BarSize;
@@ -580,12 +598,12 @@ namespace Deepfall
         internal static void Open(string target) { try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); } catch { } }
 
         // ---- the pieces: pages in the side list, cards, rows and buttons ----
-        void Page(string tag, string header, Ui.SymbolRegular symbol, params UIElement[] items)
+        void Page(string tag, string header, Ui.SymbolRegular symbol, params UIElement?[] items)
         {
             header = Lang.Of(header);
             var p = Stack(new TextBlock { Text = header, FontSize = 26, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 4, 0, 18) });
             p.Tag = tag;
-            foreach (var i in items) p.Children.Add(i);
+            foreach (var i in items) if (i != null) p.Children.Add(i);
             var icon = Look.Icon(symbol, 18);
             icon.Margin = new Thickness(0, 0, 12, 0);
             nav.Items.Add(new ListBoxItem { Tag = p, Margin = new Thickness(0, 1, 0, 1),
