@@ -584,7 +584,9 @@ namespace Deepfall
                 bool keys = true;
                 foreach (var m in Maker.All.Append(Maker.Trial).Distinct())
                     keys &= Native.DeleteSecret(m.Target) & Native.Absent(m.Target);
-                var clean = Cleanup.Clear(root);
+                bool clean;
+                try { clean = Cleanup.Clear(root); }
+                finally { if (!installed) Autostart.KeepLegacyOff(); }
                 if (!keys) throw new System.IO.IOException();
                 if (installed)
                 {

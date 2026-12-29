@@ -46,6 +46,7 @@ namespace Deepfall
     static class Autostart
     {
         const string Key = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        const string Registration = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + Paths.PackId;
         static string Exe => Assembly.GetEntryAssembly()!.Location;
         public static bool On { get { using var k = Registry.CurrentUser.OpenSubKey(Key); return k?.GetValue("Deepfall") is string; } }
         // Velopack's install; a portable copy, run from wherever it was unpacked, never adds itself to sign-in.
@@ -56,12 +57,31 @@ namespace Deepfall
         public static void FirstInstall()
         {
             if (!Installed || File.Exists(Paths.Prefs)) return;
-            using var old = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + Paths.PackId);
-            if (old != null) return;
+            using var old = Registry.CurrentUser.OpenSubKey(Registration);
+            if (old == null) Seed(true);
+        }
+        // 0.21–0.28 would enable sign-in on a missing panel.json. A portable cleanup
+        // leaves this older installation in place. Keep only its off switch.
+        public static void KeepLegacyOff()
+        {
+            if (On || File.Exists(Paths.Prefs)) return;
+            using var install = Registry.CurrentUser.OpenSubKey(Registration);
+            if (!string.Equals(install?.GetValue("InstallLocation") as string, Paths.InstallRoot, StringComparison.OrdinalIgnoreCase)
+                || !Version.TryParse(install?.GetValue("DisplayVersion") as string, out var v)
+                || v < new Version(0, 21, 0) || v > new Version(0, 28, 0) || v >= new Version(Updates.Version)) return;
+            var exe = Path.Combine(Paths.InstallRoot, "current", "Deepfall.exe");
+            if (!File.Exists(exe) || File.Exists(Path.Combine(Paths.InstallRoot, ".portable"))) return;
+            Cleanup.Check(exe);
+            var app = AssemblyName.GetAssemblyName(exe);
+            if (app.Name == "Deepfall" && app.Version.ToString(3) == v.ToString()) Seed(false);
+        }
+        static void Seed(bool on)
+        {
             Cleanup.Check(Paths.Prefs);
             Directory.CreateDirectory(Paths.Data);
             using var file = new StreamWriter(new FileStream(Paths.Prefs, FileMode.CreateNew, FileAccess.Write));
-            file.Write(Newtonsoft.Json.JsonConvert.SerializeObject(new Prefs { Language = Lang.Follow, StartAtSignIn = true }));
+            // Older readers treat an omitted language as Chinese, not the system default.
+            file.Write(Newtonsoft.Json.JsonConvert.SerializeObject(new { Language = Lang.Follow, StartAtSignIn = on }));
         }
         public static void Release() { using var k = Registry.CurrentUser.CreateSubKey(Key); if (k.GetValue("Deepfall") as string == "\"" + Exe + "\"") k.DeleteValue("Deepfall", false); }
         public static void Set(bool on)
