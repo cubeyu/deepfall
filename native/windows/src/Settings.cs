@@ -566,7 +566,7 @@ namespace Deepfall
             }
             var root = System.IO.Path.Combine(Paths.Local, "Deepfall");
             try { Cleanup.CheckWorkspace(root); }
-            catch (Exception) { Say($"工作目录有链接或无法访问。未清理，请检查后重试。"); return; }
+            catch (Exception) { Say($"目录有重叠、链接或无法访问。未清理，请检查后重试。"); return; }
             Program.AfterExit = () => ClearLocal(installed, root);
             panel.Quit();
         }

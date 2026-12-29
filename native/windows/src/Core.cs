@@ -116,21 +116,32 @@ namespace Deepfall
             }
             Empty(folder);
         }
+        static bool Overlap(string a, string b)
+        {
+            a = a.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            b = b.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            return a.StartsWith(b, StringComparison.OrdinalIgnoreCase) || b.StartsWith(a, StringComparison.OrdinalIgnoreCase);
+        }
         public static void CheckWorkspace(string root)
         {
             if (!Path.IsPathRooted(root)) throw new IOException("Missing local data folder");
             // A junction here may point back into the very logs or components we would remove.
             Check(Path.Combine(root, "Data", "cwd"));
             // The daily DSH and a custom Office folder are never owned by this install.
+            string? finalRoot = null;
             var office = Environment.GetEnvironmentVariable("DEEPFALL_OFFICE_VENV");
             var daily = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".dsh");
             foreach (var path in new[] { daily, Environment.GetEnvironmentVariable("DAILY_DSH_HOME"),
                 office == Path.Combine(root, "office-venv") ? null : office })
             {
-                if (path == null || !Directory.Exists(path)) continue;
-                Check(path);
-                if (Paths.Inside(path, root) || Paths.Inside(root, path) ||
-                    string.Equals(Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar), root, StringComparison.OrdinalIgnoreCase))
+                if (path == null || path.Length == 0) continue;
+                var folder = Path.GetFullPath(path);
+                var attr = Attributes(folder);
+                // Missing optional folder under a reachable parent. A broken link
+                // still has attributes and must resolve before we can proceed.
+                if (attr == null && Directory.Exists(Path.GetDirectoryName(folder))) continue;
+                if ((attr & FileAttributes.Directory) != FileAttributes.Directory || Overlap(folder, Path.GetFullPath(root)) ||
+                    Overlap(Native.FinalDirectory(folder), finalRoot ??= Native.FinalDirectory(root)))
                     throw new IOException("Shared folder");
             }
         }

@@ -4,11 +4,30 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.IO;
+using Microsoft.Win32.SafeHandles;
 
 namespace Deepfall
 {
     static class Native
     {
+        // Comparison only. Open the destination, including through junctions, and
+        // use the normalized volume path so a drive letter or mount point is not an identity.
+        [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern SafeFileHandle CreateFile(string path, uint access, FileShare share, IntPtr security, FileMode mode, uint flags, IntPtr template);
+        [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern uint GetFinalPathNameByHandle(SafeFileHandle handle, StringBuilder path, uint length, uint flags);
+        public static string FinalDirectory(string path)
+        {
+            const uint BackupSemantics = 0x02000000, VolumeNameGuid = 1;
+            using var dir = CreateFile(path, 0, FileShare.ReadWrite | FileShare.Delete, IntPtr.Zero, FileMode.Open, BackupSemantics, IntPtr.Zero);
+            if (dir.IsInvalid) throw new Win32Exception();
+            var name = new StringBuilder(32768);
+            uint n = GetFinalPathNameByHandle(dir, name, (uint)name.Capacity, VolumeNameGuid);
+            if (n == 0 || n >= name.Capacity) throw new IOException("Cannot resolve directory");
+            return name.ToString();
+        }
+
         // A job that ends Deepfall's own Node host with the panel, yet lets DSH's shared Windows helper break
         // away (it starts with CREATE_BREAKAWAY_FROM_JOB and outlives any one client).
         const int JobObjectExtendedLimitInformation = 9, KillOnJobClose = 0x2000, BreakawayOk = 0x800;
