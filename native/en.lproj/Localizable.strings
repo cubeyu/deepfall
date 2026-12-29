@@ -478,7 +478,7 @@
 "将永久删除本机专用组件、密钥、试用凭证、设置、记忆和记录（含截图）。保留你的文档。此操作无法撤销。" = "Removes local components, keys, trial pass, settings, memories and records, including screenshots. Your documents stay. This cannot be undone.";
 "请先结束任务或等待安装完成。" = "Finish your task or wait for setup to finish first.";
 "请先从应用程序文件夹重新打开 Deepfall。" = "Reopen Deepfall from Applications first.";
-"卸载未完成，请检查文件权限后重试。" = "Uninstall incomplete. Check file permissions and try again.";
+"卸载未完成，文件或密钥可能仍在。请检查权限后重试。" = "Uninstall incomplete. Files or keys may remain. Check permissions and retry.";
 "仍有文件保留，请检查应用和数据文件夹。" = "Some files remain. Check Applications and the data folder.";
 
 /* Skins (Mascot.swift) */

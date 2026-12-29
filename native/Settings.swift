@@ -2,6 +2,7 @@ import AppKit
 import AVFoundation
 import EventKit
 import SwiftUI
+import Security
 
 // The settings window: six panes over controls the tray menu used to hold. The
 // layout follows Freefall's SettingsView (MIT, third-party/LICENSE.Freefall): a
@@ -284,6 +285,22 @@ final class Settings: NSObject, ObservableObject, NSWindowDelegate {
                item(tr("辅助功能"), allowed(setup.accessibility)), item(tr("屏幕录制"), allowed(setup.screenRecording)), item(tr("麦克风"), allowed(setup.microphone == .authorized))]).joined(separator: "\n")
     }
 
+    // The command installer can add a second copy of the same build. Only accept
+    // this user's standard installations, signed like the running application.
+    static func ownedApp(_ url: URL) -> Bool {
+        let flags = SecCSFlags()
+        var running: SecCode?, source: SecStaticCode?, requirement: SecRequirement?, candidate: SecStaticCode?
+        guard url.resolvingSymlinksInPath().path == url.path,
+              let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+              (attrs[.ownerAccountID] as? NSNumber)?.uint32Value == getuid(),
+              let app = Bundle(url: url), app.bundleIdentifier == "app.deepfall.panel",
+              Setup.build(app.infoDictionary) == Setup.ownBuild, Setup.ownBuild > 0,
+              SecCodeCopySelf(flags, &running) == errSecSuccess, let running,
+              SecCodeCopyStaticCode(running, flags, &source) == errSecSuccess, let source,
+              SecCodeCopyDesignatedRequirement(source, flags, &requirement) == errSecSuccess, let requirement,
+              SecStaticCodeCreateWithPath(url as CFURL, flags, &candidate) == errSecSuccess, let candidate else { return false }
+        return SecStaticCodeCheckValidity(candidate, flags, requirement) == errSecSuccess
+    }
     // The host closing the pipe must not terminate this panel before it moves the app.
     static var uninstalling = false
     func uninstall(all: Bool) {
@@ -302,15 +319,23 @@ final class Settings: NSObject, ObservableObject, NSWindowDelegate {
         app.cancelVoice()
         let result = Setup.run(tool, all ? ["uninstall-app", "--all"] : ["uninstall-app"])
         guard result == 0 || result == 3 else {
-            busy = tr("卸载未完成，请检查文件权限后重试。"); return
+            let alert = NSAlert()
+            alert.messageText = tr("卸载未完成，文件或密钥可能仍在。请检查权限后重试。")
+            alert.runModal()
+            return
         }
         if all { UserDefaults.standard.removePersistentDomain(forName: "app.deepfall.panel") }
         var left = result == 3
-        if bundle.pathExtension == "app" {
+        if bundle.pathExtension == "app" && !Upgrade.appPaths.contains(bundle.path) { left = true }
+        for path in Upgrade.appPaths.sorted(by: { $0 != bundle.path && $1 == bundle.path }) where all || path == bundle.path {
+            let url = URL(fileURLWithPath: path)
             do {
-                try FileManager.default.trashItem(at: bundle, resultingItemURL: nil)
-                if FileManager.default.fileExists(atPath: bundle.path) { left = true }
-            } catch { left = true }
+                guard try url.checkResourceIsReachable() else { continue }
+                guard Settings.ownedApp(url) else { left = true; continue }
+                try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+                if FileManager.default.fileExists(atPath: path) { left = true }
+            } catch CocoaError.fileReadNoSuchFile { continue }
+            catch { left = true }
         }
         if left {
             let alert = NSAlert()

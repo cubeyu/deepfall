@@ -297,8 +297,9 @@ final class Upgrade: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
     // An older Deepfall.app left in the other Applications folder goes to the Trash: Spotlight lists one.
+    static let appPaths = ["/Applications/Deepfall.app", NSHomeDirectory() + "/Applications/Deepfall.app"]
     static func trashOlder() {
-        for path in ["/Applications/Deepfall.app", NSHomeDirectory() + "/Applications/Deepfall.app"] where path != Bundle.main.bundlePath {
+        for path in appPaths where path != Bundle.main.bundlePath {
             guard let other = Bundle(path: path), other.bundleIdentifier == "app.deepfall.panel", Setup.build(other.infoDictionary) < Setup.ownBuild else { continue }
             try? FileManager.default.trashItem(at: URL(fileURLWithPath: path), resultingItemURL: nil)
         }

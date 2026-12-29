@@ -113,7 +113,7 @@ namespace Deepfall
             officeAct = Act("一键安装", () => Office(panel, false), true);
             officeTick.Tick += (_, __) => OfficeState();
             Closed += (_, __) => officeTick.Stop();
-            var officeCard = Card(Ui.SymbolRegular.DocumentEdit24, "办公文档直编（Word / Excel / PPT）", "默认在后台安装。装好后，你点名的 Word、表格和演示文稿可以直接在文件里批量修改，一次改完更准。下载约 35 MB，占用约 110 MB，安装版和便携版共用，卸载 Deepfall 时保留，只在这里卸载", officeAct);
+            var officeCard = Card(Ui.SymbolRegular.DocumentEdit24, "办公文档直编（Word / Excel / PPT）", "默认在后台安装。装好后，你点名的 Word、表格和演示文稿可以直接在文件里批量修改，一次改完更准。下载约 35 MB，占用约 110 MB，安装版和便携版共用，普通卸载时保留", officeAct);
             ((StackPanel)officeCard.Header!).Children.Add(officeNote);
             foreach (var (choice, button) in themes) button.Checked += (_, __) => { if (choice != panel.ThemeChoice) panel.SetTheme(choice); };
             foreach (var (choice, button) in petSizes) button.Checked += (_, __) => { if (choice != panel.PetSize) panel.PetSize = choice; };
@@ -520,7 +520,7 @@ namespace Deepfall
         {
             bool installed = Autostart.Installed;
             var prompt = Lang.Of("将永久删除安装版和便携版共用的运行环境、办公扩展、密钥、试用凭证、设置、记忆和记录（含截图）。保留你的文档。此操作无法撤销。");
-            if (!installed) prompt += "\n" + Lang.Of("便携版程序请在退出后自行删除。");
+            if (!installed) prompt += "\n" + Lang.Of("便携版请自行删除。安装版及其自启保留，再启动会重建环境。");
             if (MessageBox.Show(this, prompt, Lang.Of(installed ? "全部卸载 Deepfall？" : "清除本机数据？"),
                 MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
             if (checking != null || importing || officeStop != null || !panel.ReadyToRemove)
@@ -555,7 +555,7 @@ namespace Deepfall
             }
             catch (Exception)
             {
-                MessageBox.Show(Lang.Of("清理未完成。请检查文件占用和权限，重新打开 Deepfall 后再试。"), "Deepfall");
+                MessageBox.Show(Lang.Of("清理未完成，文件或密钥可能仍在。请检查占用和权限后重试。"), "Deepfall");
             }
         }
 
