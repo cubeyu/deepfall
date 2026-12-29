@@ -103,6 +103,46 @@ final class Entry: NSTextView {
     }
 }
 
+// NSButton's tracking loop would keep the audio and the ready cue waiting until mouse-up.
+final class MicButton: NSButton {
+    var listening: () -> Bool = { false }
+    var hold: () -> Void = {}, releaseHold: (Bool) -> Void = { _ in }
+    private var timer: Timer?, down = 0.0, holding = false
+    var pressing: Bool { timer != nil }
+    private var origin = NSPoint.zero
+    func reset() {
+        timer?.invalidate()
+        timer = nil
+        holding = false
+    }
+    override func mouseDown(with event: NSEvent) {
+        reset()
+        if listening() { sendAction(action, to: target); return }
+        down = event.timestamp
+        origin = NSEvent.mouseLocation
+        timer = Timer.scheduledTimer(timeInterval: 0.35, target: self, selector: #selector(checkPress), userInfo: nil, repeats: true)
+    }
+    @objc private func checkPress(_ timer: Timer) {
+        // A release lost to another window must never become a click or finish a draft.
+        if NSEvent.pressedMouseButtons & 1 == 0 {
+            reset()
+            releaseHold(false)
+        } else if !holding {
+            holding = true
+            hold()
+        }
+    }
+    override func mouseUp(with event: NSEvent) {
+        guard timer != nil else { return }
+        let held = holding, at = NSEvent.mouseLocation
+        // The capsule can resize as a task finishes under the pointer.
+        let inside = bounds.contains(convert(event.locationInWindow, from: nil)) || hypot(at.x - origin.x, at.y - origin.y) < 12
+        reset()
+        if held { releaseHold(inside) }
+        else if inside && event.timestamp - down < 0.35 && !listening() { sendAction(action, to: target) }
+    }
+}
+
 // One recording held in memory as 16 kHz mono 16-bit PCM, the canonical WAV
 // DSH's speech service accepts; written to a 0600 temp file only when sent.
 final class Voice {
@@ -110,6 +150,9 @@ final class Voice {
     static let limit = 115 * 32000
     private(set) var engine = AVAudioEngine()
     let gate = SpeechGate()
+    let draft: Bool
+    private var whole = Data(), end: DispatchTime?
+    init(draft: Bool) { self.draft = draft }
     // Ready once real audio arrives after each start or rebuild; none for 3 s rebuilds the engine once.
     let watch = AudioWatch()
     private var active = false, failures = 0, observer: NSObjectProtocol?, retry: DispatchWorkItem?
@@ -128,7 +171,7 @@ final class Voice {
         return out.int16ChannelData.map { Data(bytes: $0[0], count: Int(out.frameLength) * 2) } ?? Data()
     }
     func start() throws {
-        try gate.prepare()
+        if !draft { try gate.prepare() }
         active = true
         watch.silent = { [weak self] in self?.restart(after: 0) }
         // Still nothing 3 s after the one rebuild: close the microphone and say so, as on Windows.
@@ -141,14 +184,26 @@ final class Voice {
               let converter = AVAudioConverter(from: source, to: Voice.format) else { throw CocoaError(.featureUnsupported) }
         converter.downmix = true
         input.installTap(onBus: 0, bufferSize: 4096, format: source) { [weak self] buffer, _ in
+            let arrived = DispatchTime.now()
             let data = Voice.convert(buffer, converter)
             DispatchQueue.main.async {
                 guard let self, self.engine === engine, engine.isRunning else { return }
                 if !self.watch.ready, AudioWatch.real(data) { self.watch.heard() }
-                self.gate.feed(data)
+                if !self.draft { self.gate.feed(data); return }
+                guard self.watch.ready else { return }
+                self.whole.append(data)
+                if self.whole.count > Voice.limit { self.gate.failure(.limit); return }
+                guard let end = self.end, arrived >= end else { return }
+                self.stop()
+                // Reject silence and isolated clicks, without cutting or gating quiet words.
+                let sound = self.whole.withUnsafeBytes { $0.bindMemory(to: Int16.self).reduce(0) { $0 + ($1.magnitude > 16 ? 1 : 0) } }
+                guard sound >= 1600 else { self.gate.failure(.empty); return }
+                self.gate.utterance(self.whole)
+                self.whole = Data()
             }
         }
         observer = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
+            if let self, self.draft && self.watch.ready { self.gate.failure(.device); return }
             self?.watch.lost()
             self?.restart(after: 0.2)
         }
@@ -162,6 +217,7 @@ final class Voice {
         retry?.cancel()
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.active else { return }
+            if self.draft && self.watch.ready { self.gate.failure(.device); return }
             self.stop(); self.active = true
             self.engine = AVAudioEngine()
             do { try self.run(); self.failures = 0 } catch {
@@ -172,7 +228,17 @@ final class Voice {
         retry = work
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
+    // Wait for the tap containing the release, including the converter's small delay.
+    // A device that stops delivering buffers must not send a truncated recording.
+    func finishDraft() {
+        guard active, watch.ready else { gate.failure(.empty); return }
+        end = .now() + .milliseconds(60)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            if let self, self.active { self.gate.failure(.device) }
+        }
+    }
     func stop() {
+        guard active else { return }
         active = false
         retry?.cancel()
         watch.stop()
@@ -200,7 +266,7 @@ final class SpeechGate: NSObject, SNResultsObserving {
     private var pcm = Data()
     private var frames: Int64 = 0, lastSpeech: Int64 = 0, lastCandidate: Int64 = -16000
     // A failed analysis, the microphone gone for good (an unplugged headset with no other input), or only silence after a rebuild.
-    enum Failure { case analysis, device, silent }
+    enum Failure { case analysis, device, silent, empty, limit }
     private(set) var speaking = false { didSet { if speaking != oldValue { speakingChanged(speaking) } } }
     var utterance: (Data) -> Void = { _ in }
     var failure: (Failure) -> Void = { _ in }
@@ -373,7 +439,7 @@ final class Deepfall: NSObject, NSApplicationDelegate {
     let tray = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     let blue = brand
     let title = NSButton(), closeButton = CloseButton(), stop = NSButton()
-    let send = NSButton(), mic = NSButton()
+    let send = NSButton(), mic = MicButton()
     let expand = NSButton(), resumeTask = NSButton()
     static var idlePrompt: String { tr("想让我帮你做什么？") }
     var preview = ""
@@ -417,7 +483,9 @@ final class Deepfall: NSObject, NSApplicationDelegate {
     var recorder: Any?, recordFrom: NSRunningApplication?
     // `told` counts the lines said, so what takes one down knows it is still that line without reading it.
     var notice = "", hint: Timer?, told = 0, heard: Int?
-    var speech = false, keyHeld = false, awaitingPermission = false
+    var speech = false, keyHeld = false
+    private var permission: UUID?
+    var awaitingPermission: Bool { permission != nil }
     var voice: Voice?
     var queue = [Data](), pending: String?
     lazy var onboarding = Onboarding(setup: Setup(bridged: true))
@@ -437,7 +505,7 @@ final class Deepfall: NSObject, NSApplicationDelegate {
     // continuation until it runs), or speech still being transcribed.
     var working: Bool { ["active", "stopping", "blocked"].contains(phase) || yieldId != nil }
     // Also a card or form under the bar, a notebook save awaiting its receipt and unsaved settings.
-    var busy: Bool { working || submitted || panel.editing && !input.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || pending != nil || !queue.isEmpty || card != nil || memoSaving != nil || settings.unsaved }
+    var busy: Bool { working || submitted || panel.editing && !input.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || voice?.draft == true || pending != nil || !queue.isEmpty || card != nil || memoSaving != nil || settings.unsaved }
     var free: Bool { !working && !submitted && (phase == "ready" || phase == "off") }
     // An accepted update holds back new tasks: a line or speech begun while nothing is working.
     // What was already typed, recorded or redirecting goes through, as do stopping and redirecting.
@@ -468,7 +536,7 @@ final class Deepfall: NSObject, NSApplicationDelegate {
             if let text { input.remember(keep ?? text) }
         }
         // Another company or a restart: what is being said or recognized was for the one before.
-        if ["model", "restart", "leave"].contains(action) { cancelVoice(); render() }
+        if ["model", "restart", "leave"].contains(action) || voice?.draft == true && ["submit", "thinking", "disable"].contains(action) { cancelVoice(); render() }
         let now = ProcessInfo.processInfo.systemUptime
         if action == "shown", teach, now - teachAt > 600 { teach = false }
         if teach, ["submit", "shown", "voice"].contains(action) { message["mode"] = "teach"; teachAt = now }
@@ -578,7 +646,13 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         bubble.fire = { [weak self] in self?.closeReply() }
         borrowHint.fire = { [weak self] in self?.render() }
         button(send, "arrow.up.circle.fill", "发送，换行用 ⇧ 回车", #selector(submit), blue)
-        button(mic, "mic", "开启连续语音", #selector(toggleVoice), blue)
+        button(mic, "mic", "轻点连续听，长按转文字", #selector(toggleVoice), blue)
+        mic.listening = { [weak self] in self?.voice != nil || self?.awaitingPermission == true }
+        mic.hold = { [weak self] in self?.startVoice(draft: true) }
+        mic.releaseHold = { [weak self] inside in
+            guard let self, let voice, voice.draft else { return }
+            if inside { voice.finishDraft() } else { cancelVoice(); render() }
+        }
         for (scroll, text) in [(box, input as NSTextView), (transcript, caption), (drawer, log)] {
             scroll.drawsBackground = false
             scroll.hasVerticalScroller = true
@@ -625,11 +699,15 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         // Esc (once the input method has its turn) takes a frame down first.
         input.cancel = { [weak self] in
             guard let self else { return }
-            if guide.shown { guide.clear() }
+            if mic.pressing || voice?.draft == true { cancelVoice(); render() }
+            else if guide.shown { guide.clear() }
             else if expanded != nil { toggleText() }
             else { finishEditing(); render() }
         }
-        input.changed = { [weak self] in self?.render() }
+        input.changed = { [weak self] in
+            if let self, mic.pressing || voice?.draft == true, !input.string.isEmpty || input.hasMarkedText() { cancelVoice() }
+            self?.render()
+        }
         // Sized and painted now, before the panel first shows; then the system's own switches (the theme, or the Mac's
         // look while following it) reach here; see `paint`.
         restyle()
@@ -1063,14 +1141,16 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         if panel.editing { finishEditing() }
         startVoice()
     }
-    func startVoice() {
+    func startVoice(draft: Bool = false) {
         guard !hidden, recorder == nil, voice == nil, !awaitingPermission else { return }
+        if draft && held() { return }
+        if draft && (input.hasMarkedText() || !input.string.isEmpty) { focusInput(); return }
         // Nothing under way and no trial time left today: said now, not after a line spoken in vain.
         if free, let spent = onboarding.setup.spent { say(spent, seconds: 8); return }
         guard speech else { say(tr("语音还没准备好，等会儿再点麦克风")); return }
         // With no input device the engine still reports a phantom format and installTap raises an uncatchable format-mismatch exception; fall back to typing.
         guard AVCaptureDevice.default(for: .audio) != nil else {
-            edit()
+            if !draft { edit() }
             if UserDefaults.standard.object(forKey: "hint.noMic") as? Bool ?? true { say(tr("没找到麦克风，直接打字跟我说吧"), seconds: 6) }
             return
         }
@@ -1078,23 +1158,26 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         switch AVCaptureDevice.authorizationStatus(for: .audio) {
         case .authorized: break
         case .notDetermined:
-            awaitingPermission = true
+            let request = UUID()
+            permission = request
             say(tr("等你点允许麦克风…"), seconds: 0)
             // A background accessory app's request can sit behind the front app: come forward first.
             NSApp.activate(ignoringOtherApps: true)
             AVCaptureDevice.requestAccess(for: .audio) { ok in
                 DispatchQueue.main.async {
-                    guard self.awaitingPermission else { return }
-                    self.awaitingPermission = false
-                    if ok { self.startVoice() } else { self.say(denied, seconds: 6) }
+                    guard self.permission == request else { return }
+                    self.permission = nil
+                    if !ok { self.say(denied, seconds: 6) }
+                    else if draft { self.say(tr("已允许，请再长按说话")) }
+                    else { self.startVoice() }
                 }
             }
             return
         default: say(denied, seconds: 6); return
         }
-        let session = Voice()
+        let session = Voice(draft: draft)
         session.gate.utterance = { [weak self, weak session] audio in
-            guard let self, let session, self.voice === session, !self.hidden, !self.held() else { return }
+            guard let self, let session, self.voice === session, !self.hidden, session.draft || !self.held() else { return }
             guard self.queue.count < 2 else {
                 self.cancelVoice(); self.say(tr("说得太快我没跟上，先关麦了，后面几句没做")); return
             }
@@ -1104,6 +1187,8 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         session.gate.failure = { [weak self, weak session] reason in
             guard let self, let session, self.voice === session else { return }
             self.cancelVoice()
+            if reason == .empty { self.say(tr("没听清，再说一次")); return }
+            if reason == .limit { self.say(tr("录音太长，请分开说")); return }
             self.say(reason == .device ? tr("耳机或麦克风断开了，我先关麦，接好再按一次快捷键")
                 : reason == .silent ? tr("麦克风没有声音，我先关麦了：看看耳机开没开，或在系统声音设置里换个默认麦克风，也可以直接打字。") : tr("声音断了，我先关麦，你再说一次"), seconds: reason == .silent ? 8 : 5)
         }
@@ -1118,8 +1203,8 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         voice = session
         notice = ""
         hint?.invalidate()
-        emit("shown")
-        render()
+        if draft { focusInput() }
+        else { emit("shown"); render() }
     }
     func transcribeNext() {
         guard voice != nil, !hidden, pending == nil, !queue.isEmpty else { return }
@@ -1134,7 +1219,8 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         emit("voice", text: path, id: id)
     }
     func cancelVoice() {
-        awaitingPermission = false
+        mic.reset()
+        permission = nil
         voice?.stop()
         voice = nil
         queue.removeAll()
@@ -1313,11 +1399,15 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         if !panel.editing {
             if voice != nil || awaitingPermission { cancelVoice() }
             if phase == "active" || yieldId != nil { emit("pause") }
-            previous = NSWorkspace.shared.frontmostApplication
-            panel.editing = true
             // Lets the plugin warm its session while the user types.
             emit("shown")
         }
+        focusInput()
+    }
+
+    // A voice draft only needs a caret. It must not pause a task or start a session.
+    func focusInput() {
+        if !panel.editing { previous = NSWorkspace.shared.frontmostApplication; panel.editing = true }
         render()
         panel.makeKeyAndOrderFront(nil)
         panel.makeFirstResponder(input)
@@ -1642,7 +1732,7 @@ final class Deepfall: NSObject, NSApplicationDelegate {
     @objc func choose(_ sender: NSMenuItem) {
         guard let action = sender.representedObject as? String else { return }
         switch action {
-        case "teach": teach.toggle(); teachAt = ProcessInfo.processInfo.systemUptime; guide.clear(); emit("shown"); say(teach ? tr("只教我：我只圈出来不动手，你自己点") : tr("回到替你操作"))
+        case "teach": cancelVoice(); teach.toggle(); teachAt = ProcessInfo.processInfo.systemUptime; guide.clear(); emit("shown"); say(teach ? tr("只教我：我只圈出来不动手，你自己点") : tr("回到替你操作"))
         case "account": settings.show(.account)
         case "settings": openSettings()
         case "toggle": if hidden { edit() } else { collapse() }
@@ -1686,6 +1776,13 @@ final class Deepfall: NSObject, NSApplicationDelegate {
             if data["error"] as? Bool == true {
                 cancelVoice()
                 type = "error"
+            } else if voice?.draft == true {
+                cancelVoice()
+                guard input.string.isEmpty, !input.hasMarkedText() else { render(); return }
+                guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { say(tr("没听清，再说一次")); return }
+                input.walk = nil
+                input.insertText(text, replacementRange: NSRange(location: 0, length: 0))
+                return
             } else {
                 if text.isEmpty {
                     // At least 0.8 s of speech came back empty: say so; a cough or a click stays quiet.
@@ -1700,6 +1797,7 @@ final class Deepfall: NSObject, NSApplicationDelegate {
                 return
             }
         }
+        if voice?.draft == true, data["stopped"] as? Bool == true || phase != "off" && data["phase"] as? String == "off" { cancelVoice() }
         // The heard line must not sit on top of the answer to it.
         if type == "done" || (type == "reply" || type == "error") && !text.isEmpty, heard == told { hint?.invalidate(); notice = "" }
         // A session change reports stopping, paused, off and ready before the submitted line starts.
@@ -1966,7 +2064,8 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         let progress = phase == "active" ? (!beat.isEmpty ? beat : detail.isEmpty ? tr("在忙") : detail) : detail
         let idle = teach ? tr("只教我：想学哪一步？我圈出来你自己点") : Self.idlePrompt
         let message: String
-        if showReply && error && yieldId == nil && !borrowing { message = reply }
+        if voice?.draft == true { message = pending != nil ? tr("识别中") : voice?.watch.ready == true ? tr("请说，松开转文字") : tr("准备中…") }
+        else if showReply && error && yieldId == nil && !borrowing { message = reply }
         else if !aside.isEmpty { message = aside }
         else if showReply { message = reply }
         else if running || phase == "paused" { message = progress.isEmpty ? tr("歇会儿") : progress }
@@ -2065,7 +2164,7 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         box.isHidden = !editing
         send.isHidden = !draft
         mic.isHidden = draft
-        let micLabel = listening || awaitingPermission ? tr("关闭麦克风") : tr("开启连续语音")
+        let micLabel = listening || awaitingPermission ? tr("关闭麦克风") : tr("轻点连续听，长按转文字")
         mic.image = NSImage(systemSymbolName: listening ? "mic.fill" : "mic", accessibilityDescription: micLabel)
         mic.setAccessibilityLabel(micLabel)
         mic.toolTip = micLabel

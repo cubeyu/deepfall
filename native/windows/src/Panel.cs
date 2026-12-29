@@ -61,6 +61,10 @@ namespace Deepfall
         Tray? tray;
         Settings? settings;
         Voice? voice;
+        readonly DispatcherTimer micHold = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
+        bool pressing;
+        int pressTime;
+        Point pressPoint;
         readonly Queue<byte[]> heard = new Queue<byte[]>();
         string? pending;
         FormattableString? notice;
@@ -124,7 +128,7 @@ namespace Deepfall
         // Shown at once; the host's own state follows, with this model's levels, or the old one when it could not switch.
         void Shown(string id) { if (!OneMaker && State.Count > 0) { State["vendor"] = id; State.Remove("levels"); } }
         // The thinking level it runs at; another starts a new conversation.
-        public void Think(string level) { host.Send(new { action = "thinking", text = level }); State["thinking"] = level; }
+        public void Think(string level) { if (voice?.Draft == true) { CancelVoice(); Render(); } host.Send(new { action = "thinking", text = level }); State["thinking"] = level; }
         public JArray Blocked = new JArray();
         public bool Animations = true;
         public bool MouseAllowed = true;
@@ -166,7 +170,31 @@ namespace Deepfall
             Look.Use(hint, TextBlock.ForegroundProperty, Look.Quiet);
             Look.Use(Look.Use(input, Control.ForegroundProperty, Look.Text), TextBoxBase.CaretBrushProperty, Look.Listen);
             Look.Use(reply, Control.ForegroundProperty, Look.Text);
-            mic = Look.Round(Ui.SymbolRegular.Mic24, "语音（连续听，停顿自动发送）", ToggleVoice);
+            mic = Look.Round(Ui.SymbolRegular.Mic24, "轻点连续听，长按转文字", ToggleVoice);
+            mic.PreviewMouseLeftButtonDown += (_, e) => {
+                e.Handled = true;
+                if (voice != null) { CancelVoice(); Render(); return; }
+                if (!mic.CaptureMouse()) return;
+                pressing = true;
+                pressTime = e.Timestamp;
+                pressPoint = e.GetPosition(this);
+                micHold.Start();
+            };
+            micHold.Tick += (_, __) => {
+                micHold.Stop();
+                if (pressing && mic.IsMouseCaptured && Mouse.LeftButton == MouseButtonState.Pressed) StartVoice(true);
+            };
+            mic.PreviewMouseLeftButtonUp += (_, e) => {
+                if (!pressing) return;
+                e.Handled = true;
+                var tap = micHold.IsEnabled && unchecked(e.Timestamp - pressTime) < 350;
+                var inside = new Rect(mic.RenderSize).Contains(e.GetPosition(mic)) || (e.GetPosition(this) - pressPoint).Length < 12;
+                ResetPress();
+                if (!inside) { CancelVoice(); Render(); }
+                else if (tap && voice == null) ToggleVoice();
+                else if (voice?.Draft == true) voice.FinishDraft();
+            };
+            mic.LostMouseCapture += (_, __) => { if (pressing) { CancelVoice(); Render(); } };
             Ui.Button ActionButton(string label, Action click)
             {
                 var button = new Ui.Button { Tag = label, ToolTip = Lang.Of(label), Content = Lang.Of(label), Focusable = false,
@@ -207,14 +235,14 @@ namespace Deepfall
             shell.ContextMenu = Menus.Build(this);
             Content = shell;
             Resize();
-            input.TextChanged += (_, __) => Render();
+            input.TextChanged += (_, __) => { if (pressing || voice?.Draft == true) CancelVoice(); Render(); };
             TextCompositionManager.AddPreviewTextInputStartHandler(input, (_, __) => {
-                if (voice != null) CancelVoice();
+                if (pressing || voice != null) CancelVoice();
                 composing = true;
                 Render();
             });
             TextCompositionManager.AddPreviewTextInputHandler(input, (_, __) => {
-                if (voice != null) CancelVoice();
+                if (pressing || voice != null) CancelVoice();
                 composing = false;
                 Render();
             });
@@ -238,7 +266,7 @@ namespace Deepfall
             // Locking the screen pauses a running task, as on the Mac.
             SystemEvents.SessionSwitch += (_, e) => {
                 if (e.Reason != SessionSwitchReason.SessionLock) return;
-                Dispatcher.BeginInvoke(new Action(ClearGuide));
+                Dispatcher.BeginInvoke(new Action(() => { CancelVoice(); ClearGuide(); Render(); }));
                 if (!Working) return;
                 host.Send(new { action = "pause" });
                 Dispatcher.BeginInvoke(new Action(() => { ClearBorrowHint(); Render(); }));
@@ -333,7 +361,8 @@ namespace Deepfall
         {
             // WPF tags the candidate picker’s Return, Escape and arrows as ImeProcessed.
             if (composing || e.Key == Key.ImeProcessed) return;
-            if (e.Key == Key.Escape) { if (guide?.IsVisible == true) guide.Clear(); else if (Expanded) ToggleText(); else Collapse(); e.Handled = true; }
+            if (e.Key == Key.Escape && (pressing || voice?.Draft == true)) { CancelVoice(); Render(); e.Handled = true; }
+            else if (e.Key == Key.Escape) { if (guide?.IsVisible == true) guide.Clear(); else if (Expanded) ToggleText(); else Collapse(); e.Handled = true; }
             else if (e.Key == Key.Enter && !Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) { Submit(input.Text, false); e.Handled = true; }
             else if ((e.Key == Key.Up && input.GetLineIndexFromCharacterIndex(input.CaretIndex) == 0 || e.Key == Key.Down && input.GetLineIndexFromCharacterIndex(input.CaretIndex) == input.LineCount - 1)
                 && history.Count > 0 && (input.Text.Length == 0 || browsing >= 0))
@@ -403,7 +432,8 @@ namespace Deepfall
             answer = "";
             more.Visibility = Visibility.Collapsed;
             notice = null;
-            if (!spoken) { CancelVoice(); input.Clear(); browsing = -1; }
+            if (!spoken || voice?.Draft == true) CancelVoice();
+            if (!spoken) { input.Clear(); browsing = -1; }
             history.Remove(text);
             history.Add(text);
             if (history.Count > 50) history.RemoveAt(0);
@@ -426,24 +456,33 @@ namespace Deepfall
         public void StopTask() { ClearGuide(); CancelVoice(); host.Send(new { action = "stop" }); }
         public void Continue() { if (yieldId != null) host.Send(new { action = "idle", id = yieldId }); }
 
-        // ---- voice: tap once, speak, pauses send ----
+        // ---- voice: tap for continuous listening, hold for one editable draft ----
+        void ResetPress()
+        {
+            pressing = false;
+            micHold.Stop();
+            if (mic.IsMouseCaptured) mic.ReleaseMouseCapture();
+        }
         void ToggleVoice() { if (voice != null) { CancelVoice(); Render(); } else StartVoice(); }
         // The trial's time today is used up and nothing is under way: a new task cannot start, one at work goes on being told.
         bool Spent => !CanStop && Deepfall.Trial.Spent(Trial);
-        void StartVoice()
+        void StartVoice(bool draft = false)
         {
+            if (voice != null || !IsVisible || draft && (composing || input.Text.Length != 0)) return;
             if (Spent) { input.Focus(); Say(Deepfall.Trial.Tomorrow); return; }
             if (Deaf) { input.Focus(); Say(NoSpeech); return; }
             if (!speech || !Settled) { Say($"语音还没准备好，等会儿再点麦克风。"); return; }
             if (!Voice.HasMicrophone()) { input.Focus(); Say($"没找到麦克风，直接打字跟我说吧。"); return; }
-            var v = new Voice(SynchronizationContext.Current!);
-            v.Gate.Utterance += audio =>
+            var v = new Voice(SynchronizationContext.Current!, draft);
+            v.Utterance += audio =>
             {
                 if (voice != v || !IsVisible) return;
+                if (audio.Length == 0) { CancelVoice(); Say($"没听清，再说一次。"); return; }
                 if (heard.Count >= 2) { CancelVoice(); Say($"说得太快我没跟上，先关麦了，后面几句没做。"); return; }
                 heard.Enqueue(audio);
                 TranscribeNext();
             };
+            v.TooLong += () => { if (voice == v) { CancelVoice(); Say($"录音太长，请分开说。"); } };
             v.Lost += () => { if (voice == v) { CancelVoice(); Say($"耳机或麦克风断开了，我先关麦，接好再按一次快捷键。"); } };
             v.Silent += () => { if (voice == v) { CancelVoice(); Say($"麦克风没有声音，我先关麦了：看看耳机开没开，或在系统声音设置里换个默认麦克风。", true); } };
             v.Changed += Render;
@@ -452,10 +491,11 @@ namespace Deepfall
             catch (Exception e) when (e is UnauthorizedAccessException || (e as COMException)?.ErrorCode == unchecked((int)0x80070005))
             { v.Dispose(); Say($"麦克风权限没开：去 设置 › 隐私和安全性 › 麦克风，打开「让桌面应用访问你的麦克风」，或者直接打字。", true); return; }
             catch { v.Dispose(); Say($"麦克风打不开，先打字跟我说吧。"); return; }
-            ClearGuide();
+            if (!draft) ClearGuide();
             voice = v;
             notice = null;
-            host.Send(new { action = "shown", mode = Mode });
+            if (draft) input.Focus();
+            else host.Send(new { action = "shown", mode = Mode });
             Render();
         }
         void TranscribeNext()
@@ -471,6 +511,7 @@ namespace Deepfall
         }
         void CancelVoice()
         {
+            ResetPress();
             voice?.Dispose();
             voice = null;
             heard.Clear();
@@ -482,6 +523,7 @@ namespace Deepfall
         {
             var text = (string?)m["text"] ?? "";
             var type = (string?)m["type"];
+            if (voice?.Draft == true && (m["stopped"]?.Value<bool>() == true || phase != "off" && (string?)m["phase"] == "off")) CancelVoice();
             // A line counts as sent until the host answers it, as on the Mac.
             if (m["stopped"]?.Value<bool>() == true || type == "done" || type == "unsent" || (type == "reply" || type == "error") && text.Length > 0) submitted = false;
             else if (type == "status") submitted = m["next"]?.Value<bool>() == true || submitted && (string?)m["phase"] != "active";
@@ -534,9 +576,19 @@ namespace Deepfall
                     else Say($"上一句没发出去，清空后按上键找回。", true);
                     break;
                 case "voice":
-                    if ((string?)m["id"] != pending || voice == null || !IsVisible) return;
+                    if (pending == null || (string?)m["id"] != pending || voice == null || !IsVisible) return;
                     pending = null;
                     if (m["error"]?.Value<bool>() == true) { CancelVoice(); ShowReply(text, true); return; }
+                    if (voice.Draft)
+                    {
+                        CancelVoice();
+                        if (composing || input.Text.Length != 0) { Render(); return; }
+                        if (string.IsNullOrWhiteSpace(text)) { Say($"没听清，再说一次。"); return; }
+                        browsing = -1;
+                        input.Text = text;
+                        input.CaretIndex = text.Length;
+                        return;
+                    }
                     // At least 0.8 s of speech that came back empty: say so; a cough stays quiet.
                     if (text.Length == 0) { if (pendingBytes >= 25600) Say($"没听清，再说一次。"); else Render(); }
                     else if (!DirectChoice(text, true)) { Submit(text, true); Say($"已听清：{text}"); }
@@ -566,7 +618,7 @@ namespace Deepfall
                 case "blocklist": Blocked = m["apps"] as JArray ?? new JArray(); settings?.Refresh(); break;
                 case "found": settings?.Found(m["items"] as JArray ?? new JArray()); break;
                 case "animations": Animations = m["on"]?.Value<bool>() ?? true; settings?.Refresh(); break;
-                case "speech": speech = m["on"]?.Value<bool>() == true; hostUp = true; Render(); break;
+                case "speech": speech = m["on"]?.Value<bool>() == true; if (!speech) CancelVoice(); hostUp = true; Render(); break;
                 case "trace":
                     var beat = (string?)m["beat"];
                     var was = spot;
@@ -626,14 +678,14 @@ namespace Deepfall
             mic.Visibility = send.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
             Look.Use(mic, Control.ForegroundProperty, voice != null ? Look.Listen : Look.Dim);
             var opening = pending == null && voice?.Ready == false;   // the microphone, not giving sound yet
-            var listening = pending != null ? "识别中" : voice == null ? null : opening ? "准备中…" : voice.Gate.Speaking ? "在听你说…" : "正在听";
+            var listening = pending != null ? "识别中" : voice == null ? null : opening ? "准备中…" : voice.Draft ? "请说，松开转文字" : voice.Gate.Speaking ? "在听你说…" : "正在听";
             var aside = yieldId != null ? (yields >= 4 ? "等你忙完，在托盘点「继续任务」" : "你先忙，停手几秒我接着弄") : null;
             var busy = Working || phase == "paused";
             var t = (int)(clock.Elapsed.TotalSeconds - (started ?? 0));
             FormattableString time = t < 60 ? $"{t} 秒" : (FormattableString)$"{t / 60} 分 {t % 60:00} 秒";
             var borrowingNow = phase == "active" && (borrowing || borrowHint);
             var idle = Teaching ? Lang.Of("想学哪一步？我圈出来你自己点") : IdlePrompt;
-            preview = borrowingNow ? Lang.Of("借一下你的鼠标，你一动我就停") : aside != null ? Lang.Of(aside)
+            preview = voice?.Draft == true && listening != null ? Lang.Of(listening) : borrowingNow ? Lang.Of("借一下你的鼠标，你一动我就停") : aside != null ? Lang.Of(aside)
                 : notice != null ? Lang.T(notice) : HasReply ? answer : busy ? detail : listening != null ? Lang.Of(listening) : idle;
             var warn = notice != null ? warned : HasReply && answerWarn;
             var line = preview.TrimStart('\r', '\n').Split(new[] { '\r', '\n', '\u2028', '\u2029' }, 2)[0];

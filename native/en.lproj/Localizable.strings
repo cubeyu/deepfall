@@ -38,7 +38,10 @@
 "这次没做好" = "Didn't work";
 "收起并关麦" = "Hide and turn the mic off";
 "发送，换行用 ⇧ 回车" = "Send (⇧ Return for a new line)";
-"开启连续语音" = "Turn the mic on";
+"轻点连续听，长按转文字" = "Tap to listen continuously, hold to dictate a draft";
+"请说，松开转文字" = "Speak, release for text";
+"已允许，请再长按说话" = "Mic enabled. Hold again to speak.";
+"录音太长，请分开说" = "Too long. Try shorter parts.";
 "关闭麦克风" = "Turn the mic off";
 "实时查看操作与代码" = "Watch the steps and code live";
 "唤出小窗" = "Show panel";
