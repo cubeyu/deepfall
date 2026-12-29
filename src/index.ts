@@ -747,7 +747,7 @@ export function apply(ctx: Context) {
   const changesMode = (mode?: string) => !!session && teach !== (mode === 'teach')
   // Nothing new begins once the day's time is used up, until the relay's own midnight. What is under way is finished.
   const over = async (anew: boolean) => {
-    if (!anew && session && ['active', 'stopping', 'paused'].includes(controller.status(session.agent).phase)) return
+    if (!anew && session && controller.continues(session.agent)) return
     if (typeof left === 'object' && left.minutes <= 0 && Date.now() < left.resets * 1000 && await inUse() === trial) return complaint(trial!, { fault: 'today' })
   }
   const listener = async () => {

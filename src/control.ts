@@ -399,6 +399,10 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
     return { phase: 'off', detail: tr(current ? '另一边正在用电脑，等它做完。' : '尚未开启') }
   }
 
+  // Stop and pause both drain through stopping → paused. Only a pause keeps the task.
+  const continues = (agent: Agent) => current?.agent === agent && !current.stopped &&
+    ['active', 'stopping', 'paused'].includes(current.view.phase)
+
   function show(s: Control, phase: Phase, detail: string, alert?: boolean) {
     if (s !== current) return
     if (phase === 'active') delete s.next
@@ -590,7 +594,7 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
       if (s.returned) unsent(s.returned)
       forget(s)
     } else if (action === 'redirect') {
-      if (s.stopped) return submit(s, request, at)
+      if (!continues(agent)) return submit(s, request, at)
       checkReady(agent)
       const prior = s.returned
       const message = createUserMessage({
@@ -1601,5 +1605,5 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
   function refuse(agent: Agent, text: string) {
     if (current?.agent === agent) current.failure ??= text
   }
-  return { status, command, settled, refuse, yieldInput, idle, preview: () => !!current?.step?.preview }
+  return { status, continues, command, settled, refuse, yieldInput, idle, preview: () => !!current?.step?.preview }
 }
