@@ -264,7 +264,11 @@ namespace Deepfall
                 Show(0);
             })));
         }
-        void Halt() { gen++; timer.Stop(); then = null; }
+        void Halt()
+        {
+            gen++; timer.Stop(); then = null;
+            if (bluebell) pic.BeginAnimation(OpacityProperty, null);
+        }
         // A broken action plays what stands in for it from then on; a broken idle gives up the skin.
         void Failed()
         {
@@ -284,7 +288,15 @@ namespace Deepfall
         void Show(int i)
         {
             if (atlas == null || clip == null) return;
-            if (bluebell && shown != clip) { shown = clip; LayoutPicture(); }
+            if (bluebell && shown != clip)
+            {
+                // Only the incoming picture, never two faces or a delayed drag. Loops don't re-enter.
+                if (shown != null && running && !tucked && Playing)
+                    pic.BeginAnimation(OpacityProperty, new DoubleAnimation(0.74, 1, TimeSpan.FromMilliseconds(100))
+                    { FillBehavior = FillBehavior.Stop, EasingFunction = new QuadraticEase() });
+                shown = clip;
+                LayoutPicture();
+            }
             pic.Source = Cut(atlas, clip, i);
             if (!running) return;
             var last = i == clip.Count - 1;

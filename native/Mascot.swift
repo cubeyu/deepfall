@@ -416,7 +416,10 @@ final class Mascot {
         fetch(0)
     }
     // Stops the clock and drops any frame in work or waiting; the frame on screen stays.
-    private func halt() { gen += 1; timer?.invalidate(); timer = nil; next = nil; due = false }
+    private func halt() {
+        gen += 1; timer?.invalidate(); timer = nil; next = nil; due = false
+        pic.removeAnimation(forKey: "arrival")
+    }
     private func fetch(_ i: Int) {
         guard let clip else { return }
         let g = gen
@@ -438,6 +441,15 @@ final class Mascot {
         guard let (i, image) = next, let clip else { return }
         (next, due) = (nil, false)
         if bluebell, shown?.url != clip.url {
+            // Ease in only the incoming picture, never two faces or a delayed drag. Loops don't re-enter.
+            if shown != nil, running, !tucked, playing {
+                let arrival = CABasicAnimation(keyPath: "opacity")
+                arrival.fromValue = 0.74
+                arrival.toValue = 1
+                arrival.duration = 0.10
+                arrival.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                pic.add(arrival, forKey: "arrival")
+            }
             shown = clip
             layoutPicture()
         }
