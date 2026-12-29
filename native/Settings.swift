@@ -454,6 +454,7 @@ struct SettingsView: View {
     @ViewBuilder func trial(_ v: Setup.Vendor) -> some View {
         let given = setup.saved.contains(v.id)
         Section {
+            TrialPicker(setup: setup).disabled(model.restarting != nil)
             HStack { KeyField(setup: setup, vendor: v, prompt: tr("邀请码"), button: given ? tr("保存") : tr("开始试用")) { restart(v) } }.disabled(model.restarting != nil)
             KeyLine(key: setup.checks[v.id] ?? .none, company: "", saved: "")
             VendorLinks(vendor: v)
@@ -507,7 +508,7 @@ struct SettingsView: View {
                 : used ? "现在用的是{来源一}那把。填好{来源二}的 Key 就换过去。" : "存的是{来源一}那把。填好{来源二}的 Key 就换过去。", ["来源一": other.side, "来源二": v.side])
         }
         if v.id == "custom", !setup.connected(v.id) { return tr("填好下面三样，试通了就能用") }
-        if v.id == "trial", !setup.connected(v.id) || setup.remaining != nil { return tr("有邀请码？填上直接用 GPT 6.2 Sol。") }
+        if v.id == "trial", !setup.connected(v.id) || setup.remaining != nil { return tr("填好邀请码就能用") }
         return setup.ready(v.maker) ? tr("正在换过去…") : setup.connected(v.maker) ? tr("重启后台就能用") : tr("填好 Key 就能用")
     }
     // Who hears speech, for the company in use only: that is what the host reports.
@@ -733,6 +734,20 @@ struct SettingsView: View {
 // What is typed lives and dies with this field, given its company's id: gone with another company, side or page, and
 // when its own window closes, which keeps its views. Any other window closing, a menu's included, leaves it alone.
 extension EnvironmentValues { @Entry var window: NSWindow? }
+struct TrialPicker: View {
+    @ObservedObject var setup: Setup
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Picker(tr("试用模型"), selection: $setup.trialModel) {
+                Text("GPT-6.2 Sol").tag("gpt-6.2-sol")
+                Text("GPT-6.3 Astra").tag("gpt-6.3-astra")
+            }.pickerStyle(.segmented)
+            Text(tr("共用试用余额和时间限制。Astra 消耗额度更快。"))
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
 struct KeyField: View {
     let setup: Setup, vendor: Setup.Vendor, prompt: String
     @Environment(\.window) private var window

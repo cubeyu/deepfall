@@ -117,12 +117,28 @@ final class Setup: ObservableObject {
     @Published var wanted = UserDefaults.standard.string(forKey: "model.wanted") {
         didSet { UserDefaults.standard.set(wanted, forKey: "model.wanted") }
     }
+    // Save a pending selection across the handoff from first setup. Once acknowledged the host keeps it, apart from personal GPT.
+    private static let sol = "gpt-6.2-sol"
+    @Published private var pendingTrial = UserDefaults.standard.string(forKey: "trial.pending") {
+        didSet { UserDefaults.standard.set(pendingTrial, forKey: "trial.pending") }
+    }
+    var trialModel: String {
+        get { pendingTrial ?? (host["trialModel"] as? String) ?? Setup.sol }
+        set {
+            pendingTrial = newValue
+            if connected("trial") { pick("trial") }
+        }
+    }
     private var told: String?
     private func tell() {
         guard let wanted else { return }
         // Not taken by a host that has its key: asked for once more by the user, not at the next start. A new key still waits for that.
         let refused = host["refused"] as? String == wanted && ready(wanted) && !Setup.vendors.contains { $0.maker == wanted && fresh.contains($0.id) }
-        if vendor == wanted || refused { self.wanted = nil }
+        let matched = vendor == wanted && (wanted != "trial" || trialModel == (host["trialModel"] as? String ?? Setup.sol))
+        if matched || refused {
+            if wanted == "trial" { pendingTrial = nil }
+            self.wanted = nil
+        }
         // Once per pick: a host that stays with another vendor is not asked again with each answer.
         else if told != wanted { send(wanted) }
     }
@@ -132,7 +148,11 @@ final class Setup: ObservableObject {
     func forgo() { if checks["trial"] == .checking { asking["trial", default: 0] += 1; checks["trial"] = nil } }
     func untry() { if trying != nil { trying = nil; checks["custom"] = nil } }
     // The trial also before the host has its pass, and the user's own address: whoever has one is on it, never on another key meanwhile.
-    private func send(_ maker: String) { if ready(maker) || ["trial", "custom"].contains(maker) && connected(maker) { told = maker; emit("model", maker) } }
+    private func send(_ maker: String) {
+        guard ready(maker) || ["trial", "custom"].contains(maker) && connected(maker) else { return }
+        told = maker
+        if maker == "trial" { ask("model", maker, trialModel) } else { emit("model", maker) }
+    }
     // The vendor on show, and Kimi's side of it. Empty: the host could not read which was picked, so none is shown as picked.
     @Published var abroad = false
     var maker: String { older ? "deepseek" : wanted ?? vendor ?? (host["trial"] is [String: Any] ? "trial" : "deepseek") }
@@ -440,6 +460,7 @@ final class Setup: ObservableObject {
             if account == "key", Setup.agent["DEEPFALL_KEYCHAIN_SERVICE"] != Setup.service { account = dailyLogin ? "daily" : nil }
             moved = false
         }
+        if v.id == "trial" { pendingTrial = nil }
         if wanted == v.maker, !connected(v.maker) { wanted = nil }
         return true
     }

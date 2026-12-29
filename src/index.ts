@@ -17,7 +17,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { askTrial, checkRoutes, complaint, connected, custom, guardAddress, installSettings, level, prepare, thinkingLevels, trial, unconnected, unread, using, vendorOf, vendors, type Fault, type Left, type Thinking, type Vendor } from './model.ts'
+import { askTrial, checkRoutes, complaint, connected, custom, guardAddress, installSettings, level, prepare, thinkingLevels, trial, trialFor, unconnected, unread, using, vendorOf, vendors, type Fault, type Left, type Thinking, type Vendor } from './model.ts'
 import { installPanel, ownBuild } from './panel.ts'
 import { clearTemporary, saveRecord } from './record.ts'
 import { openPanelSession } from './session.ts'
@@ -451,7 +451,8 @@ export function apply(ctx: Context) {
   let restarting = false
   async function change(next: Parameters<typeof settings.set>[0], kept: string) {
     // The one at work picked again, as when another was only looked at: kept, and its conversation goes on.
-    if (next.vendor && (await inUse())?.id === next.vendor) {
+    const current = next.vendor && await inUse()
+    if (current && current.id === next.vendor && (!next.trialModel || current.model === next.trialModel)) {
       await settings.set(next)
       await pushState()
       return true
@@ -584,10 +585,15 @@ export function apply(ctx: Context) {
     if (action === 'thinking' || action === 'model') {
       // The user's own address is kept as the pick also before it is there: one that then cannot be read leaves nobody in use, not the one before.
       if (action === 'thinking' ? !thinkingLevels.includes(text as Thinking) : text !== 'custom' && !vendors.some(v => v.id === text)) return
+      // The panel names a trial model in the same message as its maker. A panel from before the choice uses Sol.
+      if (text === 'trial' && !trialFor(id)) {
+        panel.send({ type:'error', text:complaint(trial!, { fault:'model' }) })
+        return pushState('trial')
+      }
       // What is being heard was said to the vendor before.
       if (action === 'model') listening?.abort()
       const taken = action === 'thinking' ? change({ thinking: text as Thinking }, '手上这件还没停稳，思考等级没换。看下窗口，再点一次停止，停稳了再换。')
-        : change({ vendor: text }, '手上这件还没停稳，模型没换。看下窗口，再点一次停止，停稳了再换。')
+        : change({ vendor: text, ...text === 'trial' && { trialModel: trialFor(id)!.model } }, '手上这件还没停稳，模型没换。看下窗口，再点一次停止，停稳了再换。')
       changing = taken.catch(() => false).finally(() => { changing = undefined })
       await taken
       return
@@ -726,16 +732,19 @@ export function apply(ctx: Context) {
     office !== existsSync(officePython) && ctx.agents.turnBoundaryOf(session.agent.session).lastTurn === 0)
     && controller.status(session.agent).phase === 'ready'
   // Whose recognizer hears the user: the vendor in use, or DeepSeek's where the table says so; none without that one's key.
-  const inUse = async () => (await using(ctx, (await settings.get()).vendor).catch(() => undefined))?.vendor
+  const inUse = async () => {
+    const { vendor, trialModel } = await settings.get()
+    return (await using(ctx, vendor, trialModel).catch(() => undefined))?.vendor
+  }
   // Why nobody is: the trial was picked and its pass is not there, what was picked, or the user's own address, could not be read, or no company is connected.
   const nobody = async () => {
-    const { vendor: picked } = await settings.get()
-    return trial && picked === 'trial' ? complaint(trial, { fault: 'key' }) : tr(picked === '' || picked === 'custom' ? unread : unconnected)
+    const { vendor: picked, trialModel } = await settings.get()
+    return trial && picked === 'trial' ? complaint(trial, { fault: trialFor(trialModel) ? 'key' : 'model' }) : tr(picked === '' || picked === 'custom' ? unread : unconnected)
   }
   // What the relay last said of the trial in use: its numbers, or the refusal that ends it.
   let left: Left | Fault | undefined, rounds = 0, newest = 0
   const refresh = async () => {
-    if (!trial || await inUse() !== trial) return
+    if ((await inUse())?.id !== 'trial') return
     const round = ++rounds, said = await askTrial(ctx)
     // Asked twice, the newer answer stays, whichever comes in last.
     if (said && round > newest) { newest = round; left = said; await pushState() }
@@ -745,7 +754,7 @@ export function apply(ctx: Context) {
   // Nothing new begins once the day's time is used up, until the relay's own midnight. What is under way is finished.
   const over = async (anew: boolean) => {
     if (!anew && session && ['active', 'stopping', 'paused'].includes(controller.status(session.agent).phase)) return
-    if (typeof left === 'object' && left.minutes <= 0 && Date.now() < left.resets * 1000 && await inUse() === trial) return complaint(trial!, { fault: 'today' })
+    if (typeof left === 'object' && left.minutes <= 0 && Date.now() < left.resets * 1000 && (await inUse())?.id === 'trial') return complaint(trial!, { fault: 'today' })
   }
   const listener = async () => {
     const by = (await inUse())?.voice.by, vendor = vendors.find(v => v.id === by)
@@ -759,14 +768,14 @@ export function apply(ctx: Context) {
     return { ...typeof now === 'object' && now, ...fault && { note:complaint(trial!, { fault }) } }
   }
   const pushState = async (refused?: string) => {
-    const { thinking, vendor: picked } = await settings.get(), now = await inUse()
+    const { thinking, vendor: picked, trialModel = trial?.model } = await settings.get(), now = await inUse()
     // The trial's row: what is left of it, or that its pass is to be asked for again, once DSH's credentials can tell.
-    const row = now === trial ? left : !now && picked === 'trial' && ctx.get('credentials') ? 'key' : undefined
+    const row = now?.id === 'trial' ? left : !now && picked === 'trial' && ctx.get('credentials') ? trialFor(trialModel) ? 'key' : 'model' : undefined
     const ready = await Promise.all(vendors.map(v => connected(ctx, v).catch(() => undefined)))
     // The version this host really loaded, so the panel can tell a stale plugin from its own build, and the
     // package's own skins folder: the built-in pet ships once, here, never inside the app.
     panel.send({ type:'state', provider:ready[0]?.provider, keychain:!!process.env.DEEPSEEK_API_KEY, cua:!!ctx.get('cuaAccess'), thinking:now?.levels[thinking] ? thinking : level(now, thinking), pluginVersion, pluginBuild:ownBuild, skinsDir,
-      vendor:now?.id ?? (picked === '' || picked === 'custom' ? '' : null), models:vendors.map((v, i) => ({ id:v.id, name:v.name, ready:!!ready[i] })), levels:thinkingLevels.filter(l => now?.levels[l]), voice:(await listener())?.id ?? null, ...trial && { trial:row ? trialState(row) : null }, ...refused && { refused },
+      vendor:now?.id ?? (picked === '' || picked === 'custom' ? '' : null), models:vendors.map((v, i) => ({ id:v.id, name:v === trial ? trialFor(trialModel)?.name : v.name, ready:!!ready[i] })), levels:thinkingLevels.filter(l => now?.levels[l]), voice:(await listener())?.id ?? null, ...trial && { trialModel, trial:row ? trialState(row) : null }, ...refused && { refused },
       custom:custom ? { url:custom.routes[0]!.url, model:custom.model } : null })
   }
   const pushPermissions = async (startup = false) => {

@@ -507,7 +507,8 @@ struct OnboardingView: View {
     @ViewBuilder var invite: some View {
         if let v = Setup.trial {
             VStack(alignment: .leading, spacing: 14) {
-                title(tr("有邀请码吗？"), tr("有就填在这儿，直接用 GPT 6.2 Sol，不用自己申请 Key。")).frame(maxWidth: .infinity)
+                title(tr("有邀请码吗？"), tr("选好模型，填上邀请码就能试用，不用自己申请 Key。")).frame(maxWidth: .infinity)
+                TrialPicker(setup: setup)
                 choice(selected: setup.trialing) {
                     VStack(alignment: .leading, spacing: 8) {
                         if !setup.trialing { HStack { KeyField(setup: setup, vendor: v, prompt: tr("邀请码"), button: tr("开始试用")) } }

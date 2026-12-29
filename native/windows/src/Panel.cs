@@ -83,6 +83,15 @@ namespace Deepfall
         // The last choice, until the host names it as its own, even after a restart of the panel: made while the host is away or
         // lost on the way, the next one is told again.
         public string? Wanted { get => prefs.Wanted; private set { if (prefs.Wanted == value) return; prefs.Wanted = value; prefs.Save(); } }
+        // The first page can be used before a host exists. It acknowledges both maker and model after the restart.
+        public const string Sol = "gpt-6.2-sol";
+        public string TrialModel => prefs.PendingTrial ?? (string?)State["trialModel"] ?? Sol;
+        public void PickTrial(string model)
+        {
+            prefs.PendingTrial = model;
+            prefs.Save();
+            if (Maker.Trial.Stored) Use("trial");
+        }
         public bool OneMaker => State.Count > 0 && State["models"] == null;
         public string? Vendor => !OneMaker ? (string?)State["vendor"] : State["provider"] != null || Maker.All[0].Stored ? "deepseek" : null;
         public string? Hears => OneMaker ? Vendor : (string?)State["voice"];
@@ -109,7 +118,7 @@ namespace Deepfall
             Wanted = id;
             if (!hostUp) return;
             answered = false;
-            host.Send(new { action = "model", text = id });
+            host.Send(new { action = "model", text = id, id = id == "trial" ? TrialModel : null });
             unanswered.Stop(); unanswered.Start();
             Shown(id);
         }
@@ -464,7 +473,12 @@ namespace Deepfall
                     State = m; hostUp = true; Prep = null;
                     if (Wanted is string want)
                     {
-                        if (OneMaker || want == Vendor || answered && !back) Wanted = null;
+                        var matched = want == Vendor && (want != "trial" || TrialModel == ((string?)m["trialModel"] ?? Sol));
+                        if (OneMaker || matched || (string?)m["refused"] == want || answered && !back)
+                        {
+                            if (want == "trial") prefs.PendingTrial = null;
+                            Wanted = null;
+                        }
                         else if (back) Use(want);
                         else Shown(want);
                     }
@@ -716,6 +730,7 @@ namespace Deepfall
         public void Leave(string whom)
         {
             CancelVoice();
+            if (whom == "trial") { prefs.PendingTrial = null; prefs.Save(); }
             (leaving, Wanted) = (whom, null);
             if (!hostUp) { RestartHost(); return; }
             host.Send(whom == "trial" ? new { action = "leave" } : (object)new { action = "leave", text = whom });

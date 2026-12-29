@@ -65,8 +65,12 @@ const own: readonly Vendor[] = [
 // The trial: GPT through Deepfall's relay, with the pass an invite code was traded for in the key's place. Only an official
 // package carries the relay's address, https alone. The relay takes 16 MB a request with everything in it.
 const relay = URL.canParse(process.env.DEEPFALL_TRIAL_URL ?? '') ? new URL(process.env.DEEPFALL_TRIAL_URL!) : undefined
-export const trial: Vendor | undefined = relay?.protocol === 'https:' ? own.filter(v => v.id === 'openai').map(gpt => ({ ...gpt, id: 'trial',
+export const trial: Vendor | undefined = relay?.protocol === 'https:' ? own.filter(v => v.id === 'openai').map(gpt => ({ ...gpt, id: 'trial', name: 'GPT-6.2 Sol',
   voice: { ...gpt.voice, by: 'trial' }, images: { ...gpt.images, bytes: 14 << 20 }, routes: [{ provider: 'openai', url: relay.origin + '/v1', key: 'DEEPFALL_TRIAL_API_KEY' }] }))[0] : undefined
+
+// Two models, one maker and one pass. Keep distinct, stable rows so the session's identity check includes the model.
+const trialRows: readonly Vendor[] = trial ? [trial, { ...trial, name: 'GPT-6.3 Astra', model: 'gpt-6.3-astra' }] : []
+export const trialFor = (id = trial?.model) => trialRows.find(v => v.model === id)
 
 // An address of the user's own that speaks one of OpenAI's two interfaces (custom.ts tries it first). It has its own route and
 // key names, so no other vendor's key can reach it, nor its key them. The keychain holds dialect, address, model and key as
@@ -104,6 +108,7 @@ export const customVendor = (dialect: Dialect, url: string, model: string, provi
 const [dialect = '', at = '', named = ''] = (process.env.DEEPFALL_CUSTOM_ROUTE ?? '').split(' '), base = at && baseOf(at)
 export const custom = named && Object.hasOwn(dialects, dialect) && typeof base === 'object' && base.url === at ? customVendor(dialect as Dialect, at, named) : undefined
 export const vendors: readonly Vendor[] = [...own, ...trial ? [trial] : [], ...custom ? [custom] : []]
+const routes = [...vendors, ...trialRows.slice(1)]
 // An idle connection ends after a minute (DeepSeek's 12 s are in cordis.patch.yml), and a rate limit's own wait is kept up to a minute.
 const longest = 60_000
 const patience = { streamIdleTimeoutMs: 60_000, retryPolicy: { mode: 'normal' as const, backoff: { maxDelayMs: longest } } }
@@ -111,7 +116,7 @@ const patience = { streamIdleTimeoutMs: 60_000, retryPolicy: { mode: 'normal' as
 // The table's gate: a provider and model that are not one of its rows never get a request, a tool or a step. The trial and
 // the user's own GPT differ only by address, so it is the one registered right now that tells them apart.
 export const vendorOf = (m?: { provider: string, model: string }) =>
-  m && vendors.find(v => v.model === m.model && v.routes.some(r => r.provider === m.provider && (registered.get(r.provider)?.url ?? r.url) === r.url))
+  m && routes.find(v => v.model === m.model && v.routes.some(r => r.provider === m.provider && (registered.get(r.provider)?.url ?? r.url) === r.url))
 // The level a model really runs at: the picked one, or the nearest it has, the lower of two.
 export function level(vendor: Vendor | undefined, picked: Thinking) {
   if (picked === 'auto') picked = 'low'
@@ -122,15 +127,16 @@ export function level(vendor: Vendor | undefined, picked: Thinking) {
 
 // What a vendor's refusal means, from its own words: DSH's codes take Google's per-minute limit for an empty account and
 // Kimi's used-up membership for a rate limit, and only read a wait from headers, where Google writes it in the body.
-export type Fault = 'key' | 'region' | 'quota' | 'rate' | 'size' | 'denied' | 'away' | 'quiet' | 'ended' | 'stopped' | 'today' | 'paused'
+export type Fault = 'key' | 'region' | 'quota' | 'rate' | 'size' | 'denied' | 'away' | 'quiet' | 'ended' | 'stopped' | 'today' | 'paused' | 'model'
 // The relay's own codes. Its trial_request, a request it cannot read, has nothing to tell the user.
-const refusals: Record<string, Fault> = { trial_pass: 'key', trial_spent: 'quota', trial_busy: 'rate', trial_too_long: 'size', trial_upstream: 'quiet',
+const refusals: Record<string, Fault> = { trial_model: 'model', trial_pass: 'key', trial_spent: 'quota', trial_busy: 'rate', trial_too_long: 'size', trial_upstream: 'quiet',
   trial_ended: 'ended', trial_stopped: 'stopped', trial_today: 'today', trial_paused: 'paused' }
 export function faultOf({ message, code, status, providerRetryAfterMs }: LlmFailure): { fault?: Fault, wait?: number } {
   const says = (words: RegExp) => words.test(message)
   const written = /"retryDelay":\s*"([\d.]+)s"|\b(?:retry|try again) (?:in|after) ([\d.]+) ?s(?:econds?)?\b/i.exec(message)
   const wait = written ? Math.ceil(Number(written[1] ?? written[2]) * 1000) : providerRetryAfterMs
-  const refusal = refusals[/"code":\s*"(trial_\w+)"/.exec(message)?.[1] ?? '']
+  // Responses formats a stream failure as "code: message" or "Error Code code: message" instead of JSON.
+  const refusal = refusals[/"code"\s*:\s*"(trial_\w+)"/.exec(message)?.[1] ?? /^(?:Error Code )?(trial_\w+):/.exec(message)?.[1] ?? '']
   if (refusal) return { fault: refusal, wait }
   if (says(/unsupported_country_region_territory|\blocation is not supported\b/i)) return { fault: 'region' }
   if (status === 402 || says(/insufficient[\s_]quota|\busage limit\b|\bbalance is insufficient\b|\bcredits are depleted\b|\blimit: 0\b/i)) return { fault: 'quota' }
@@ -148,6 +154,7 @@ export function faultOf({ message, code, status, providerRetryAfterMs }: LlmFail
 const lasting = (ms: number) => ms <= 90_000 ? tr('{数} 秒', { 数: Math.ceil(ms / 1000) }) : ms <= 90 * 60_000 ? tr('{数} 分钟', { 数: Math.ceil(ms / 60_000) }) : tr('{数} 小时', { 数: Math.ceil(ms / 3_600_000) })
 // The trial has no account, balance or key of the user's own to look at.
 const onTrial: Record<Fault, string> = {
+  model: '所选试用模型暂时不可用。请在设置里切换试用模型，或稍后再试。',
   key: '试用要重新验证一下，在设置里再填一次邀请码。',
   region: '你所在的地区用不了试用，可以填自己的 Key。',
   quota: '这个邀请码的额度用完了。想接着用，在设置里填自己的 Key。',
@@ -240,8 +247,9 @@ export async function connected(ctx: Context, vendor: Vendor) {
 // own address stand apart: nobody is put on them who did not pick them, and whoever did is never moved off them onto another
 // key. Nor is anybody whose pick could not be read ('').
 const apart = (picked?: string) => picked === 'trial' || picked === 'custom' || picked === ''
-export async function using(ctx: Context, picked?: string) {
-  for (const vendor of [...vendors.filter(v => v.id === picked), ...apart(picked) ? [] : own]) {
+export async function using(ctx: Context, picked?: string, trialModel?: string) {
+  const selected = picked === 'trial' ? trialFor(trialModel) : vendors.find(v => v.id === picked)
+  for (const vendor of [...selected ? [selected] : [], ...apart(picked) ? [] : own]) {
     const route = await connected(ctx, vendor)
     if (route) return { vendor, route }
   }
@@ -265,7 +273,7 @@ export const unconnected = '还没连上模型：在 Deepfall 设置里选一家
 // The settings' vendor and thinking level, kept like the block list in one DSH storage
 // domain of this profile. Start at low, then adapt on DeepSeek only.
 // DSH stores only explicit choices; leave them alone.
-type Settings = { thinking?: Thinking, vendor?: string }
+type Settings = { thinking?: Thinking, vendor?: string, trialModel?: string }
 export function installSettings(ctx: Context) {
   let value: Settings = {}
   let domain: { global: { get(): Settings, set(v: Settings): Promise<void> }, close(): Promise<void> } | undefined
@@ -273,7 +281,7 @@ export function installSettings(ctx: Context) {
     const storage = ctx.get('storageDomain')
     if (!storage) throw Error('no storage')
     const opened = await storage.open(defineDomain({ name: 'deepfall_settings', version: 1, tables: {}, global: {
-      schema: z.object({ thinking: z.optional(z.enum(thinkingLevels)), vendor: z.optional(z.string()) }) as unknown as ZodType<Settings>, initial: {} } }))
+      schema: z.object({ thinking: z.optional(z.enum(thinkingLevels)), vendor: z.optional(z.string()), trialModel: z.optional(z.string()) }) as unknown as ZodType<Settings>, initial: {} } }))
     domain = opened as unknown as typeof domain
     value = domain!.global.get()
   }

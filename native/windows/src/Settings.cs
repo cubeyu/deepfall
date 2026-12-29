@@ -42,6 +42,8 @@ namespace Deepfall
         // The invite code: its card on top of the first start's page, and the one in the key's place when the trial is picked.
         readonly Ui.Card invite, trialCard, keyCard, customCard;
         readonly TextBlock trialTitle = new TextBlock { FontSize = 14, TextWrapping = TextWrapping.Wrap }, trialStatus = Small("");
+        readonly (string choice, RadioButton button)[] trialModels = Segments("trial", (PanelWindow.Sol, "GPT-6.2 Sol"), ("gpt-6.3-astra", "GPT-6.3 Astra"));
+        readonly StackPanel trialPicker;
         readonly Ui.TextBox code, first;
         readonly Ui.Button trade, leave;
         // The user's own address: what is typed, and what of the stored one was last put in the boxes. A host from before it has no
@@ -147,7 +149,11 @@ namespace Deepfall
             keyCard = new Ui.Card { Margin = new Thickness(0, 0, 0, 4), Content = Stack(
                 Header("API Key", null), makerAbout, Small("只存进 Windows 凭据管理器，不写文件"), sourceTrack, key,
                 Row(Act("验证并保存", async () => await SaveKey(), true), Act("删除密钥", DropKey), links), byHand) };
-            (invite, first, _) = Invite(Header("有邀请码吗？", "有就填在这儿，直接用 GPT 6.2 Sol，不用自己申请 Key。"),
+            foreach (var (choice, button) in trialModels) button.Click += (_, __) => { if (choice != panel.TrialModel) panel.PickTrial(choice); };
+            trialPicker = Stack(Row(new TextBlock { Text = Lang.Of("试用模型"), Margin = new Thickness(0, 0, 12, 0) }, Track(trialModels)),
+                Small("共用试用余额和时间限制。Astra 消耗额度更快。"));
+            trialPicker.Margin = new Thickness(0, 8, 0, 0);
+            (invite, first, _) = Invite(Header("有邀请码吗？", "选好模型，填上邀请码就能试用，不用自己申请 Key。"),
                 Act("没有，用自己的 Key", () => { Check(null); Say($""); first!.Text = ""; invite!.Visibility = Visibility.Collapsed; welcome.Visibility = Visibility.Visible; Model(); }));
             leave = Act("退出试用", Leave);
             remove = Act("删除这个接口", Remove);
@@ -186,7 +192,7 @@ namespace Deepfall
             }
             Page("account", "模型", Ui.SymbolRegular.BrainCircuit24,
                 panel.FirstSetup ? Card(Ui.SymbolRegular.Emoji24, "桌面形象", null, Track(firstLooks)) : null,
-                invite, welcome, prepCard, makerCard, thinkingCard, keyCard, trialCard, customCard, connection);
+                invite, welcome, prepCard, makerCard, trialCard, thinkingCard, keyCard, customCard, connection);
             var find = Act("查找", Find, true);
             find.Height = 36;
             find.Margin = new Thickness(8, 0, 0, 0);
@@ -332,6 +338,14 @@ namespace Deepfall
             (trade.Content, trade.Appearance) = (Lang.Of(m.Stored ? "保存" : "开始试用"), m.Stored ? Ui.ControlAppearance.Secondary : Ui.ControlAppearance.Primary);
             leave.Visibility = m.Stored ? Visibility.Visible : Visibility.Collapsed;
             if (trial || m.Stored) invite.Visibility = welcome.Visibility = Visibility.Collapsed;   // the one asks for the same code, the other tells of a key and of nobody in between; neither is news once there is a key
+            // One picker, either beside the first code or beside the existing trial and its balance.
+            var card = trial ? trialCard : invite;
+            if (trialPicker.Parent != card.Content)
+            {
+                (trialPicker.Parent as StackPanel)?.Children.Remove(trialPicker);
+                ((StackPanel)card.Content).Children.Insert(1, trialPicker);
+            }
+            foreach (var (choice, button) in trialModels) button.IsChecked = choice == panel.TrialModel;
             prepAbout.Text = Lang.Of(trial && m.Stored ? "第一次打开要联网下载约 173 MB（运行环境和 DeepSeek 官方后台引擎），装好后长期复用"
                 : "第一次打开要联网下载约 173 MB（运行环境和 DeepSeek 官方后台引擎），装好后长期复用；下载时可以先填 Key");
             makerCard.Visibility = panel.OneMaker ? Visibility.Collapsed : Visibility.Visible;

@@ -21,7 +21,7 @@ import type { ToolExecutionToken, ToolRunContext, ToolStep } from '@deepseek-ai/
 import { discover, noWindow, program, type Front } from './desktop.ts'
 import { instant, knownId, type Instant } from './instant.ts'
 import { join, lang, tongue, tr } from './lang.ts'
-import { complaint, faultOf, trial, vendorOf, vendors } from './model.ts'
+import { complaint, faultOf, vendorOf, vendors } from './model.ts'
 import { refusal, type Blocklist, type Known } from './blocklist.ts'
 import { expLog, expOn } from './exp-log.ts'
 import { absentTail, closedTail, pick, snapshot, teachGate, unmark, type Mark, type Teach } from './teach.ts'
@@ -742,7 +742,7 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
   // Waiting for the vendor, and at work again.
   const hold = (s: Control, text: string) => { show(s, 'active', text); trace(s.agent, { beat: text }) }
   const resume = (s: Control) => { show(s, 'active', working(s.agent.model.current())); trace(s.agent, { beat: s.said ?? tr('正在处理…') }) }
-  const onTrial = (s: Control) => !!trial && vendorOf(s.agent.model.current()) === trial
+  const onTrial = (s: Control) => vendorOf(s.agent.model.current())?.id === 'trial'
   // A vendor out of reach is given up after about half a minute: all DSH's attempts when each is refused at once, three when each waits Node's 10 s.
   const reach = 25_000
   // DSH's retry goes by this code and this wait: a rate limit is waited out, an empty account or a request too large for it is not.
@@ -756,7 +756,7 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
     const { fault, wait: after } = faultOf(failure)
     if (fault === 'away') step.away ??= from
     else delete step.away
-    return { ...chunk, reason: { kind: 'error', failure: { ...failure, ...fault === 'rate' && { code: 'RATE_LIMIT', ...after && { providerRetryAfterMs: after } }, ...fault === 'quota' && { code: 'QUOTA' }, ...fault === 'size' && failure.code === 'RATE_LIMIT' && { code: 'INVALID_REQUEST' }, ...step.away && Date.now() - step.away > reach && { code: 'UNREACHABLE' } } } }
+    return { ...chunk, reason: { kind: 'error', failure: { ...failure, ...fault === 'rate' && { code: 'RATE_LIMIT', ...after && { providerRetryAfterMs: after } }, ...fault === 'quota' && { code: 'QUOTA' }, ...(fault === 'model' || fault === 'size' && failure.code === 'RATE_LIMIT') && { code: 'INVALID_REQUEST' }, ...step.away && Date.now() - step.away > reach && { code: 'UNREACHABLE' } } } }
   }
   // A failed task in the user's words: the vendor's own reason where it gave one.
   const failed = (agent: Agent, error?: LlmFailure) => {

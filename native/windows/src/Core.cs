@@ -71,7 +71,7 @@ namespace Deepfall
         // "system", "zh" or "en": a first start follows Windows; a file from before the choice stays in the Chinese it had.
         public string? Language;
         // The maker chosen while the host was away, until it is back, even after a restart of the panel.
-        public string? Wanted;
+        public string? Wanted, PendingTrial;
         // The look on the desktop: "bluebell" (the default, for upgrades too), "capsule" or "skin:<id>"; whether the pet moves; where it was put.
         public string Appearance = "bluebell";
         public bool MascotAnimate = true;
@@ -308,7 +308,7 @@ namespace Deepfall
         // The trial: GPT through Deepfall's relay, with the pass an invite code was traded for in the key's place. Only a build
         // with the relay's address has it, last in the table: nobody is put on it who did not choose it.
         public static readonly string Relay = Build.Given("Trial");
-        public static readonly Maker Trial = new Maker("trial", "试用", "OpenAI", ".trial", "DEEPFALL_TRIAL_API_KEY", "", "", "有邀请码？填上直接用 GPT 6.2 Sol。");
+        public static readonly Maker Trial = new Maker("trial", "试用", "OpenAI", ".trial", "DEEPFALL_TRIAL_API_KEY", "", "", "填好邀请码就能用");
         // An address of the user's own that speaks one of OpenAI's interfaces, tried by the host before it is kept. One secret
         // holds the route (interface, address, model) and, last, the key, "none" without one: another address never meets the
         // key of the one before. Nobody is put on it who did not choose it.
