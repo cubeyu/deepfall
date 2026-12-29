@@ -28,7 +28,8 @@ namespace Deepfall
             // Uninstall removes the install folder and this install's sign-in entry only; the data folder stays, as the Mac keeps the
             // user's choices, and so does the runtime another copy may share (the settings say where it is). The trial's pass goes
             // with a build that has the trial: without it, the pass is another copy's.
-            VelopackApp.Build().OnBeforeUninstallFastCallback(_ => { Autostart.Release(); if (Maker.Relay.Length > 0) Native.DeleteSecret(Maker.Trial.Target); }).Run();
+            VelopackApp.Build().OnAfterInstallFastCallback(_ => Autostart.FirstInstall())
+                .OnBeforeUninstallFastCallback(_ => { Autostart.Release(); if (Maker.Relay.Length > 0) Native.DeleteSecret(Maker.Trial.Target); }).Run();
             using var single = new Mutex(true, @"Local\Deepfall.Panel", out var first);
             using var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Deepfall.Show");
             if (!first) { show.Set(); return; }
@@ -50,6 +51,18 @@ namespace Deepfall
         // Velopack's install; a portable copy, run from wherever it was unpacked, never adds itself to sign-in.
         public static bool Installed => string.Equals(Exe, Path.Combine(Paths.InstallRoot, "current", "Deepfall.exe"), StringComparison.OrdinalIgnoreCase)
             && !File.Exists(Path.Combine(Paths.InstallRoot, ".portable"));
+        // Velopack invokes this before registering a new install, including a silent one.
+        // Seed only a fresh install. The Run key itself still changes on first launch.
+        public static void FirstInstall()
+        {
+            if (!Installed || File.Exists(Paths.Prefs)) return;
+            using var old = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + Paths.PackId);
+            if (old != null) return;
+            Cleanup.Check(Paths.Prefs);
+            Directory.CreateDirectory(Paths.Data);
+            using var file = new StreamWriter(new FileStream(Paths.Prefs, FileMode.CreateNew, FileAccess.Write));
+            file.Write(Newtonsoft.Json.JsonConvert.SerializeObject(new Prefs { Language = Lang.Follow, StartAtSignIn = true }));
+        }
         public static void Release() { using var k = Registry.CurrentUser.CreateSubKey(Key); if (k.GetValue("Deepfall") as string == "\"" + Exe + "\"") k.DeleteValue("Deepfall", false); }
         public static void Set(bool on)
         {
