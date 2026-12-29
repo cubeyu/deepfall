@@ -39,6 +39,7 @@ const english: Record<string, string> = {
   '登录账号': 'Account',
   '请先等当前任务结束或停稳，再切换模型。': 'Finish or stop the current task before switching models.',
   '这个模型还没连上，请在设置里检查连接。': 'Model not connected. Check Settings.',
+  '请在「模型与大小」里选一个已连接的模型。': 'Pick a connected model under Model and size.',
   '请说清用试用 Sol 还是试用 Astra。': 'Choose trial Sol or trial Astra.',
   '请说清用个人 GPT、试用 Sol 还是试用 Astra。': 'Specify personal GPT, trial Sol or trial Astra.',
   '未能确认模型，请在设置里查看。': 'Could not confirm the model. Check Settings.',

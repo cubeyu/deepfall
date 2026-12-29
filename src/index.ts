@@ -474,10 +474,15 @@ export function apply(ctx: Context) {
     const busy = '请先等当前任务结束或停稳，再切换模型。'
     const unavailable = '这个模型还没连上，请在设置里检查连接。'
     if (restarting || session && !opening && !controller.status(session.agent).canSwitch) return say(tr(busy))
-    if (key === 'trial') return say(tr('请说清用试用 Sol 还是试用 Astra。'))
-    if (key === 'gpt') {
-      if (trial && await connected(ctx, trial)) return say(tr('请说清用个人 GPT、试用 Sol 还是试用 Astra。'))
-      key = 'openai'
+    if (key === 'model' || key === 'unsupported') return say(tr('请在「模型与大小」里选一个已连接的模型。'))
+    if (key === 'trial' || key === 'gpt' || key === 'sol') {
+      const pass = trial && await connected(ctx, trial)
+      const personal = choiceVendor('openai')
+      const own = key !== 'trial' && personal && await connected(ctx, personal)
+      if (!pass && !own) return say(tr(unavailable))
+      if (pass && own) return say(tr('请说清用个人 GPT、试用 Sol 还是试用 Astra。'))
+      if (pass && key !== 'sol') return say(tr('请说清用试用 Sol 还是试用 Astra。'))
+      key = pass ? trial!.model : 'openai'
     }
     const target = choiceVendor(key)
     const route = target && await connected(ctx, target)

@@ -246,7 +246,7 @@ export async function connected(ctx: Context, vendor: Vendor) {
 }
 // The vendor in use: the picked one while it has a key, else the first in the table that has one. The trial and the user's
 // own address stand apart: nobody is put on them who did not pick them, and whoever did is never moved off them onto another
-// key. Nor is anybody whose pick could not be read ('').
+// key. Nor is anybody whose pick could not be read (''). An exact menu/voice choice also never falls back.
 const apart = (picked?: string) => picked === 'trial' || picked === 'custom' || picked === ''
 export async function using(ctx: Context, picked?: string, trialModel?: string, exact = false) {
   const selected = picked === 'trial' ? trialFor(trialModel) : vendors.find(v => v.id === picked)
@@ -264,12 +264,12 @@ export function sourceName(v: Vendor, route: Route) {
 export function choices(ready: readonly (Route | undefined)[], current?: Vendor) {
   const rows: { key: string, pattern: string, label?: string, checked?: boolean }[] = []
   function add(key: string, command: string, label?: string, checked?: boolean) {
-    rows.push({ key, pattern: '^(?:(?:请|帮我|please +) *)?(?:' + command + ')[。！!.]?$', label, checked })
+    rows.push({ key, pattern: '^(?:(?:请(?:帮我)?|帮我|please +) *)?(?:' + command + ')[。！!.]?$', label, checked })
   }
   const route = (key: string) => ready[vendors.findIndex(v => v.id === key)]
   const model = (key: string, words: string, v?: Vendor) => {
     const source = v && route(v.id)
-    add(key, '(?:(?:把 *)?(?:Deepfall *)?(?:(?:模型 *)?(?:切换到|切到|换到|换成|改用|改成|切换为|设为)|切换模型(?:到|为)) *|(?:switch (?:the )?(?:model )?to|use|change (?:the )?model to) +)(?:' + words + ')',
+    add(key, '(?:(?:把 *)?(?:Deepfall *)?(?:(?:模型 *)?(?:切换到|切到|切成|换到|换成|改用|改成|切换为|设为)|切换模型(?:到|为)) *|(?:switch (?:the )?(?:model )?to|use|change (?:the )?model to) +)(?:' + words + ')',
       v && source ? sourceName(v, source) : undefined, !!v && current === v)
   }
   const ownModel = '(?:(?:个人|自己的|我的|personal |my ) *)?'
@@ -277,17 +277,20 @@ export function choices(ready: readonly (Route | undefined)[], current?: Vendor)
     model(key, ownModel + '(?:' + words + ')', vendors.find(v => v.id === key))
   const sol = '(?:GPT[- ]?6[.]2(?: *Sol)?|GPT *Sol|Sol)', astra = '(?:GPT[- ]?6[.]3(?: *Astra)?|GPT *Astra|Astra)'
   model('openai', '(?:个人|自己的|我的|personal |my ) *(?:GPT|' + sol + ')', own.find(v => v.id === 'openai'))
-  model('gpt', 'GPT|' + sol)
-  model('trial', '试用(?:模型)?|trial(?: model)?')
+  model('gpt', 'GPT')
+  model('sol', sol)
+  model('trial', '试用(?:模型| *GPT)?|trial(?: model| GPT)?')
+  model('unsupported', '(?:个人|我的|自己的|personal |my ) *' + astra + '|(?:试用|trial ) *(?:Gemini|Kimi|Deep *Seek)')
+  add('model', '切换模型|换模型|switch models?|change model')
   model('gpt-6.2-sol', '(?:试用(?:模型)?|trial ) *' + sol + '|' + sol + ' *(?:试用|trial)', trialRows[0])
   model('gpt-6.3-astra', '(?:(?:试用(?:模型)?|trial ) *)?' + astra + '|' + astra + ' *(?:试用|trial)', trialRows[1])
   for (const pet of [true, false]) {
-    const key = pet ? 'pet.' : 'bar.', zh = pet ? '(?:蓝铃|桌宠)' : '(?:悬浮条|胶囊|小窗)', en = pet ? '(?:pet|bluebell)' : '(?:bar|panel|capsule)'
+    const key = pet ? 'pet.' : 'bar.', zh = pet ? '(?:蓝铃|桌宠)' : '(?:悬浮条|悬浮窗|(?:极简)?胶囊|小窗)', en = pet ? '(?:pet|bluebell)' : '(?:bar|panel|capsule)'
     const target = '(?:把 *)?(?:Deepfall *)?' + zh + ' *', subject = '(?:the )?(?:Deepfall )?' + en
     for (const [size, cn, english] of [[pet ? 'small' : 'compact', pet ? '小' : '(?:小|紧凑)', pet ? 'small' : '(?:small|compact)'], ['standard', '标准', 'standard'], ['large', pet ? '大' : '(?:大|宽大)', pet ? 'large' : '(?:large|roomy)']])
       add(key + size, target + '(?:大小 *)?(?:调到|改成|设为|调成|换成) *' + cn + '(?:号|档)?|set ' + subject + '(?: size)? to ' + english)
-    add(key + '+', target + '(?:调大|放大)(?:一点|一档)?|make ' + subject + ' (?:larger|bigger)')
-    add(key + '-', target + '(?:调小|缩小)(?:一点|一档)?|make ' + subject + ' smaller')
+    add(key + '+', target + '(?:调大|放大|变大)(?:一点|一档)?|make ' + subject + ' (?:larger|bigger)')
+    add(key + '-', target + '(?:调小|缩小|变小)(?:一点|一档)?|make ' + subject + ' smaller')
   }
   return rows
 }
@@ -333,7 +336,8 @@ export function installSettings(ctx: Context) {
       await loaded
       // One more try, so what is picked now is there at the next start too.
       if (!domain) await open().catch(() => undefined)
-      const updated = { ...value, ...('vendor' in next && { exact: undefined }), ...next }
+      const updated = { ...value, ...next }
+      if ('vendor' in next && !next.exact) delete updated.exact
       if (next.exact && !domain) throw Error(tr(unread))
       await domain?.global.set(updated)
       value = updated
