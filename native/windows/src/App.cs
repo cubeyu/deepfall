@@ -19,6 +19,9 @@ namespace Deepfall
 {
     static class Program
     {
+        // Never persist the choice. Close all writers before cleanup, while this
+        // process still owns the single-instance mutex.
+        public static Action? AfterExit;
         [STAThread]
         static void Main()
         {
@@ -34,6 +37,7 @@ namespace Deepfall
             Look.Apply(app, Theme.IsDark(Prefs.Load().Theme, Look.AppsUseLightTheme()));
             app.Startup += (_, __) => new PanelWindow(show).Boot();
             app.Run();
+            AfterExit?.Invoke();
         }
     }
 
@@ -44,7 +48,8 @@ namespace Deepfall
         static string Exe => Assembly.GetEntryAssembly()!.Location;
         public static bool On { get { using var k = Registry.CurrentUser.OpenSubKey(Key); return k?.GetValue("Deepfall") is string; } }
         // Velopack's install; a portable copy, run from wherever it was unpacked, never adds itself to sign-in.
-        public static bool Installed => Paths.Inside(Exe, Paths.InstallRoot);
+        public static bool Installed => string.Equals(Exe, Path.Combine(Paths.InstallRoot, "current", "Deepfall.exe"), StringComparison.OrdinalIgnoreCase)
+            && !File.Exists(Path.Combine(Paths.InstallRoot, ".portable"));
         public static void Release() { using var k = Registry.CurrentUser.CreateSubKey(Key); if (k.GetValue("Deepfall") as string == "\"" + Exe + "\"") k.DeleteValue("Deepfall", false); }
         public static void Set(bool on)
         {

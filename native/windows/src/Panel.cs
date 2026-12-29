@@ -830,6 +830,7 @@ namespace Deepfall
         // Without a host: nothing it said still holds, and speech it was to recognise is dropped.
         void Down() { record = null; ClearGuide(); ClearBorrowHint(); Borrow(false); CancelVoice(); if (!Queued) trying.done?.TrySetResult(new JObject()); State = new JObject(); speech = hostUp = false; phase = "off"; settings?.Refresh(); }
         public void CancelPrepare() => host.Cancel();
+        public bool ReadyToRemove => !CanStop && !submitted && pending == null && leaving == null && !host.Preparing;
         public void Quit()
         {
             guide?.Clear();

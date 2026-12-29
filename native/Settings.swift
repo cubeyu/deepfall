@@ -2,6 +2,7 @@ import AppKit
 import AVFoundation
 import EventKit
 import SwiftUI
+import Security
 
 // The settings window: six panes over controls the tray menu used to hold. The
 // layout follows Freefall's SettingsView (MIT, third-party/LICENSE.Freefall): a
@@ -23,6 +24,7 @@ final class Settings: NSObject, ObservableObject, NSWindowDelegate {
     // The host's answer to `settings`: the model in use, keychain and the computer-use component.
     var host: [String: Any] { setup.host }
     @Published var busy = ""
+    @Published var removeAll = false
     // Runs while a restart is under way, and the buttons that start one wait for it: this panel goes with the old host,
     // so still being here at its end means there was no restart.
     @Published var restarting: Timer?
@@ -69,6 +71,7 @@ final class Settings: NSObject, ObservableObject, NSWindowDelegate {
     }
     func windowWillClose(_ notification: Notification) {
         setup.watch(false)
+        removeAll = false
         // A company only looked at, with no key: the next opening shows the one in use.
         if let maker = setup.wanted, !setup.ready(maker), !setup.connected(maker) { setup.wanted = nil }
         (draft, actNote, memoText, memoNote) = (Act(run: true), "", nil, "")
@@ -282,30 +285,63 @@ final class Settings: NSObject, ObservableObject, NSWindowDelegate {
                item(tr("辅助功能"), allowed(setup.accessibility)), item(tr("屏幕录制"), allowed(setup.screenRecording)), item(tr("麦克风"), allowed(setup.microphone == .authorized))]).joined(separator: "\n")
     }
 
-    // The plugin's script stops the host and its signed parent, then removes the login
-    // item, Deepfall's folder and keychain item; only once it reports the host gone do
-    // the app copies the dmg and the installer placed go to the Trash, so a failure
-    // leaves everything to retry. The daily DSH stays as it is.
-    // The script stops the host, which tells this panel to quit and closes its pipe. The app still has to go to the
-    // Trash then, so while this is set neither of them ends the panel: uninstall() does, or leaves it for another try.
+    // The command installer can add a second copy of the same build. Only accept
+    // this user's standard installations, signed like the running application.
+    static func ownedApp(_ url: URL) -> Bool {
+        let flags = SecCSFlags()
+        var running: SecCode?, source: SecStaticCode?, requirement: SecRequirement?, candidate: SecStaticCode?
+        guard url.resolvingSymlinksInPath().path == url.path,
+              let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+              (attrs[.ownerAccountID] as? NSNumber)?.uint32Value == getuid(),
+              let app = Bundle(url: url), app.bundleIdentifier == "app.deepfall.panel",
+              Setup.build(app.infoDictionary) == Setup.ownBuild, Setup.ownBuild > 0,
+              SecCodeCopySelf(flags, &running) == errSecSuccess, let running,
+              SecCodeCopyStaticCode(running, flags, &source) == errSecSuccess, let source,
+              SecCodeCopyDesignatedRequirement(source, flags, &requirement) == errSecSuccess, let requirement,
+              SecStaticCodeCreateWithPath(url as CFURL, flags, &candidate) == errSecSuccess, let candidate else { return false }
+        return SecStaticCodeCheckValidity(candidate, flags, requirement) == errSecSuccess
+    }
+    // The host closing the pipe must not terminate this panel before it moves the app.
     static var uninstalling = false
-    func uninstall() {
+    func uninstall(all: Bool) {
+        guard app.free, !app.busy, !app.holding, officeJob == nil, restarting == nil,
+              Mascot.importing == nil, !setup.checks.values.contains(.checking) else {
+            busy = tr("请先结束任务或等待安装完成。"); return
+        }
+        let tool = Setup.tool, bundle = Bundle.main.bundleURL
+        // An older plugin rejects uninstall-app instead of deleting custom folders.
+        guard stalePlugin == nil, Setup.pluginBuild == Setup.ownBuild,
+              bundle.pathExtension != "app" || bundle.resolvingSymlinksInPath().path == bundle.path else {
+            busy = tr("请先从应用程序文件夹重新打开 Deepfall。"); return
+        }
         Settings.uninstalling = true
         defer { Settings.uninstalling = false }
-        var env = ProcessInfo.processInfo.environment
-        env.merge(Setup.agent) { $1 }
-        // A custom DEEPFALL_HOST or DEEPFALL_HOME in the login item names where the script really lives.
-        let installed = [Setup.agent["DEEPFALL_HOST"], Setup.agent["DEEPFALL_HOME"]].compactMap { $0 }
-            .map { URL(fileURLWithPath: $0).appendingPathComponent("bin/deepfall").path }
-            .first { FileManager.default.isExecutableFile(atPath: $0) }
-        guard Setup.run(installed ?? Setup.tool, ["uninstall", "--all"], env: env) == 0 else {
-            busy = tr("卸载没有完成：后台没有退出或文件没有删掉，应用还在，请稍后重试。"); return
+        app.cancelVoice()
+        let result = Setup.run(tool, all ? ["uninstall-app", "--all"] : ["uninstall-app"])
+        guard result == 0 || result == 3 else {
+            let alert = NSAlert()
+            alert.messageText = tr("卸载未完成，文件或密钥可能仍在。请检查权限后重试。")
+            alert.runModal()
+            return
         }
-        for path in ["/Applications/Deepfall.app", NSHomeDirectory() + "/Applications/Deepfall.app"]
-            where Bundle(path: path)?.bundleIdentifier == "app.deepfall.panel" {
-            try? FileManager.default.trashItem(at: URL(fileURLWithPath: path), resultingItemURL: nil)
+        if all { UserDefaults.standard.removePersistentDomain(forName: "app.deepfall.panel") }
+        var left = result == 3
+        if bundle.pathExtension == "app" && !Upgrade.appPaths.contains(bundle.path) { left = true }
+        for path in Upgrade.appPaths.sorted(by: { $0 != bundle.path && $1 == bundle.path }) where all || path == bundle.path {
+            let url = URL(fileURLWithPath: path)
+            do {
+                guard try url.checkResourceIsReachable() else { continue }
+                guard Settings.ownedApp(url) else { left = true; continue }
+                try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+                if FileManager.default.fileExists(atPath: path) { left = true }
+            } catch CocoaError.fileReadNoSuchFile { continue }
+            catch { left = true }
         }
-        UserDefaults.standard.removePersistentDomain(forName: "app.deepfall.panel")
+        if left {
+            let alert = NSAlert()
+            alert.messageText = tr("仍有文件保留，请检查应用和数据文件夹。")
+            alert.runModal()
+        }
         NSApp.terminate(nil)
     }
 }
@@ -346,11 +382,11 @@ struct SettingsView: View {
             .navigationTitle((model.pane ?? .general).label)
         }
         .frame(width: Settings.size.width, height: Settings.size.height)
-        .alert(tr("完全卸载 Deepfall？"), isPresented: $confirming) {
-            Button(tr("卸载"), role: .destructive) { model.uninstall() }
+        .alert(model.removeAll ? tr("全部卸载 Deepfall？") : tr("卸载 Deepfall？"), isPresented: $confirming) {
+            Button(model.removeAll ? tr("全部卸载") : tr("卸载"), role: .destructive) { model.uninstall(all: model.removeAll) }
             Button(tr("取消"), role: .cancel) {}
         } message: {
-            Text(tr("将停止后台、移除登录项，删除 Deepfall 的数据文件夹、可选的办公扩展和专用钥匙串条目，并把 Deepfall 移到废纸篓；你的快捷动作、小本子、导入的皮肤，还有没能存进你的文件夹、留在 Deepfall 里的文件，也会一起删掉。日常 DSH 的登录和数据不受影响。此操作不能撤销。"))
+            if model.removeAll { Text(tr("将永久删除本机专用组件、密钥、试用凭证、设置、记忆和记录（含截图）。保留你的文档。此操作无法撤销。")) }
         }
     }
 
@@ -722,11 +758,16 @@ struct SettingsView: View {
         } header: { Text(tr("更新")) }
         Section {
             HStack {
-                caption(model.busy.isEmpty ? tr("停后台、移登录项、删 Deepfall 数据、办公扩展和专用钥匙串条目，再把应用移到废纸篓。") : model.busy)
+                Picker(tr("卸载"), selection: $model.removeAll) {
+                    Text(tr("普通卸载")).tag(false)
+                    Text(tr("全部卸载")).tag(true)
+                }.labelsHidden().pickerStyle(.segmented).fixedSize()
                 Spacer()
-                Button(tr("一键完全卸载…"), role: .destructive) { confirming = true }
+                Button(tr("卸载…")) { confirming = true }
             }
+            if !model.busy.isEmpty { caption(model.busy) }
         } header: { Text(tr("卸载")) }
+        .onDisappear { model.removeAll = false }
     }
 }
 

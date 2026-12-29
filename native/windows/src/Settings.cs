@@ -116,7 +116,7 @@ namespace Deepfall
             officeAct = Act("一键安装", () => Office(panel, false), true);
             officeTick.Tick += (_, __) => OfficeState();
             Closed += (_, __) => officeTick.Stop();
-            var officeCard = Card(Ui.SymbolRegular.DocumentEdit24, "办公文档直编（Word / Excel / PPT）", "默认在后台安装。装好后，你点名的 Word、表格和演示文稿可以直接在文件里批量修改，一次改完更准。下载约 35 MB，占用约 110 MB，安装版和便携版共用，卸载 Deepfall 时保留，只在这里卸载", officeAct);
+            var officeCard = Card(Ui.SymbolRegular.DocumentEdit24, "办公文档直编（Word / Excel / PPT）", "默认在后台安装。装好后，你点名的 Word、表格和演示文稿可以直接在文件里批量修改，一次改完更准。下载约 35 MB，占用约 110 MB，安装版和便携版共用，普通卸载时保留", officeAct);
             ((StackPanel)officeCard.Header!).Children.Add(officeNote);
             foreach (var (choice, button) in themes) button.Checked += (_, __) => { if (choice != panel.ThemeChoice) panel.SetTheme(choice); };
             foreach (var (choice, button) in petSizes) button.Checked += (_, __) => { if (choice != panel.PetSize) panel.PetSize = choice; };
@@ -225,7 +225,9 @@ namespace Deepfall
             Page("about", "关于", Ui.SymbolRegular.Info24, about,
                 Card(Ui.SymbolRegular.ArrowSync24, "检查更新", null, Act("检查更新", async () => { Say($"正在检查…"); try { Say(await Updates.Check()); } catch (Exception e) { Say($"没检查成：{e.Message}"); } })),
                 Card(Ui.SymbolRegular.Folder24, "数据文件夹", "设置、禁止名单和小本子都在这里", Act("打开", () => Open(Paths.Data))),
-                Card(Ui.SymbolRegular.Delete24, "卸载", "卸载只删程序，你的设置、禁止名单、小本子、导入的皮肤，还有没能存进你的文件夹的文件，都留在数据文件夹里，运行环境（约 600 MB，便携版也共用）和办公扩展分别留在旁边的 Runtime 和 office-venv 文件夹里。要彻底清除，卸载后删掉这三个文件夹。存下的密钥也会留在 Windows 凭据管理器里，不想留就先在「模型」页删掉", Act("卸载…", () => Open("ms-settings:appsfeatures"))));
+                Card(Ui.SymbolRegular.Delete24, "卸载", null, Autostart.Installed
+                    ? Row(Act("普通卸载", () => Open("ms-settings:appsfeatures"), true), Act("全部卸载…", RemoveAll))
+                    : Row(Act("退出并打开文件夹", () => { Open(Paths.PortableFolder); panel.Quit(); }, true), Act("清除本机数据…", RemoveAll))));
 
             nav.SelectionChanged += (_, __) => { if (nav.SelectedItem is ListBoxItem { Tag: UIElement p }) { page.Content = p; key.Password = ""; Empty(); Say($""); } };
             var side = new DockPanel();
@@ -547,6 +549,51 @@ namespace Deepfall
             Refresh();
         }
 
+        // Velopack's fast uninstall callback cannot ask questions or cancel. Only
+        // this explicit action touches the shared data, never an update or a repair.
+        void RemoveAll()
+        {
+            bool installed = Autostart.Installed;
+            var prompt = Lang.Of("将永久删除安装版和便携版共用的运行环境、办公扩展、密钥、试用凭证、设置、记忆和记录（含截图）。保留你的文档。此操作无法撤销。");
+            if (!installed) prompt += "\n" + Lang.Of("便携版请自行删除。安装版及其自启保留，再启动会重建环境。");
+            if (MessageBox.Show(this, prompt, Lang.Of(installed ? "全部卸载 Deepfall？" : "清除本机数据？"),
+                MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            if (checking != null || importing || officeStop != null || !panel.ReadyToRemove)
+            {
+                Say($"请先结束任务或等待安装完成。");
+                return;
+            }
+            Program.AfterExit = () => ClearLocal(installed);
+            panel.Quit();
+        }
+        static void ClearLocal(bool installed)
+        {
+            var updater = System.IO.Path.Combine(Paths.InstallRoot, "Update.exe");
+            try
+            {
+                if (installed)
+                {
+                    Cleanup.Check(updater);
+                    if (!System.IO.File.Exists(updater)) { MessageBox.Show(Lang.Of("找不到卸载程序，请重新安装后再试。"), "Deepfall"); return; }
+                }
+                var clean = Cleanup.Clear(System.IO.Path.Combine(Paths.Local, "Deepfall"));
+                foreach (var m in Maker.All.Append(Maker.Trial).Distinct())
+                    if (!Native.DeleteSecret(m.Target) || !Native.Absent(m.Target)) throw new System.IO.IOException();
+                if (installed)
+                {
+                    Autostart.Release();
+                    if (Autostart.On) throw new System.IO.IOException();
+                }
+                if (!clean) MessageBox.Show(Lang.Of("数据文件夹里仍有文档或无法确认归属的文件。"), "Deepfall");
+                if (installed && Process.Start(new ProcessStartInfo(updater, "--uninstall") { UseShellExecute = false }) == null)
+                    throw new System.IO.IOException();
+            }
+            catch (Exception)
+            {
+                MessageBox.Show(Lang.Of("清理未完成，文件或密钥可能仍在。请检查占用和权限后重试。"), "Deepfall");
+            }
+        }
+
         // Wait for the plugin: it carries the package list. New sessions pick up automatic installs.
         static string OfficePython => System.IO.Path.Combine(Runtime.Office, "python.exe");
         static DateTime nextOffice;
@@ -554,6 +601,7 @@ namespace Deepfall
         {
             if (auto && (officeStop != null || DateTime.UtcNow < nextOffice || Environment.GetEnvironmentVariable("DEEPFALL_OFFICE_PYTHON") != null)) return;
             if (officeStop != null) { panel.SkipOffice = true; officeStop.Cancel(); return; }
+            if (!Runtime.OwnOffice) { if (!auto) panel.Tell($"保留自定义或链接的办公环境。"); return; }
             var installed = System.IO.File.Exists(OfficePython);
             if (!auto) panel.SkipOffice = installed;
             else if (installed) { nextOffice = DateTime.MaxValue; return; }

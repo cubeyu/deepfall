@@ -29,7 +29,7 @@ namespace Deepfall
         Process? node;
         NamedPipeServerStream? pipe;
         StreamWriter? writer;
-        int generation;
+        int generation, starting;
         public event Action<JObject>? Message;
         public event Action<FormattableString>? Failed;
         // The runtime's preparation, step by step, for the status line and the account page.
@@ -41,6 +41,7 @@ namespace Deepfall
         {
             int mine;
             lock (gate) mine = ++generation;
+            Interlocked.Increment(ref starting);
             Task.Run(async () =>
             {
                 try { await Launch(mine); }
@@ -50,20 +51,29 @@ namespace Deepfall
 
         async Task Launch(int mine)
         {
-            Directory.CreateDirectory(Path.Combine(Paths.Home, "logs"));
-            Directory.CreateDirectory(Path.Combine(Paths.Home, "agents"));
-            var ready = await Prepare();
-            if (mine != generation) return;
-            (nodeExe, dshDir) = (ready[0], ready[1]);
-            await InstallPlugin(mine);
+            try
+            {
+                Directory.CreateDirectory(Path.Combine(Paths.Home, "logs"));
+                Directory.CreateDirectory(Path.Combine(Paths.Home, "agents"));
+                var ready = await Prepare();
+                if (mine != generation) return;
+                (nodeExe, dshDir) = (ready[0], ready[1]);
+                await InstallPlugin(mine);
+            }
+            finally { Interlocked.Decrement(ref starting); }
             if (mine != generation) return;
             var name = Lines.PipeName();
             var security = new PipeSecurity();
             security.AddAccessRule(new PipeAccessRule(WindowsIdentity.GetCurrent().User!, PipeAccessRights.FullControl, AccessControlType.Allow));
             // Room for what the panel says: without it a host that has stopped reading holds up the panel's own window too.
             var server = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 0, 65536, security);
-            var process = Run(new[] { Dsh, "--profile", "deepfall" }, name);
-            lock (gate) { if (mine != generation) { server.Dispose(); Kill(process); return; } node = process; pipe = server; }
+            Process process;
+            lock (gate)
+            {
+                if (mine != generation) { server.Dispose(); return; }
+                node = process = Run(new[] { Dsh, "--profile", "deepfall" }, name);
+                pipe = server;
+            }
             var connected = server.WaitForConnectionAsync();
             if (await Task.WhenAny(connected, Task.Delay(120_000), Task.Run(() => process.WaitForExit())) != connected || process.HasExited)
                 throw new Refusal($"后台没有启动起来，看一眼日志：{Paths.Log}");
@@ -94,6 +104,7 @@ namespace Deepfall
                 return preparing = Task.Run(() => Runtime.Ensure(App, Runtime.Root, text => ui.Post(_ => Progress?.Invoke(text), null), token));
             }
         }
+        public bool Preparing => Volatile.Read(ref starting) != 0;
         public void Cancel() { lock (gate) cancel.Cancel(); }
 
         // DSH's own plugin install, offline from the package this release carries, only when it has to go in again; one at a time.
@@ -148,7 +159,7 @@ namespace Deepfall
             (start.StandardOutputEncoding, start.StandardErrorEncoding) = (Encoding.UTF8, Encoding.UTF8);
             Directory.CreateDirectory(Path.GetDirectoryName(Paths.Log)!);
             var process = new Process { StartInfo = start };
-            var log = TextWriter.Synchronized(new StreamWriter(new FileStream(Paths.Log, FileMode.Append, FileAccess.Write, FileShare.ReadWrite), new UTF8Encoding(false)) { AutoFlush = true });
+            var log = TextWriter.Synchronized(new StreamWriter(new FileStream(Paths.Log, FileMode.Append, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete), new UTF8Encoding(false)) { AutoFlush = true });
             process.OutputDataReceived += (_, e) => { if (e.Data != null) log.WriteLine(e.Data); };
             process.ErrorDataReceived += (_, e) => { if (e.Data != null) log.WriteLine(e.Data); };
             process.Start();

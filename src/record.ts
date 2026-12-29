@@ -43,27 +43,29 @@ async function clearSpills() {
     if (pid !== process.pid) {
       try { process.kill(pid, 0); continue } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ESRCH') continue }
     }
-    const path = local(join(home, root.name))
-    for (const session of await readdir(path, { withFileTypes: true })) {
-      if (!session.isDirectory() || !/^session-[a-f0-9]{12}$/.test(session.name)) continue
-      const dir = local(join(path, session.name))
-      for (const file of await readdir(dir, { withFileTypes: true })) {
-        if (file.isFile() && /^[a-f0-9]{12}-[\w.~-]+\.txt$/.test(file.name)) await unlink(join(dir, file.name))
-      }
-      await rmdir(dir).catch(leaveNonempty)
-    }
-    await rmdir(path).catch(leaveNonempty)
+    await prune(join(home, root.name), /^session-[a-f0-9]{12}$/, /^[a-f0-9]{12}-[\w.~-]+\.txt$/)
   }
 }
-function leaveNonempty(e: NodeJS.ErrnoException) {
-  if (e.code !== 'ENOTEMPTY' && e.code !== 'ENOENT') throw e
+// Shutdown also runs on uninstall. Remove generated leaves only, never a mixed tree.
+async function prune(path: string, name: RegExp, ...children: RegExp[]) {
+  if (!existsSync(path)) return
+  for (const file of await readdir(local(path), { withFileTypes: true })) {
+    if (!name.test(file.name)) continue
+    const child = join(path, file.name)
+    if (file.isDirectory() && children.length) await prune(child, children[0], ...children.slice(1))
+    if (file.isFile() && !children.length) await unlink(child)
+  }
+  await rmdir(path).catch((e: NodeJS.ErrnoException) => {
+    if (e.code !== 'ENOTEMPTY' && e.code !== 'ENOENT') throw e
+  })
 }
 async function clearImages() {
   // v1 also holds non-image attachments under files and file-objects.
   const root = local(join(home, 'attachments/v1'))
-  for (const dir of [join(root, 'objects'), join(root, 'tmp'), join(home, 'cache/attachments')]) {
-    await rm(local(dir), { recursive: true, force: true, maxRetries: 3 })
-  }
+  const shard = /^[a-f0-9]{2}$/, uuid = '[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}'
+  await prune(join(root, 'objects'), shard, /^[a-f0-9]{64}$/)
+  await prune(join(root, 'tmp'), new RegExp('^' + uuid + '$'))
+  await prune(join(home, 'cache/attachments/request-images'), shard, new RegExp('^[a-f0-9]{64}(?:\\.' + uuid + '\\.tmp)?$'))
 }
 export async function clearTemporary() {
   if (!privateHome()) return

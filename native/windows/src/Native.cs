@@ -191,6 +191,13 @@ namespace Deepfall
             }
             finally { CredFree(p); }
         }
+        // Check absence without copying the credential contents.
+        public static bool Absent(string target)
+        {
+            if (!CredRead(target, Generic, 0, out var p)) return Marshal.GetLastWin32Error() == 1168;
+            CredFree(p);
+            return false;
+        }
         // Whether it is gone, never stored included (ERROR_NOT_FOUND).
         public static bool DeleteSecret(string target) => CredDelete(target, Generic, 0) || Marshal.GetLastWin32Error() == 1168;
     }

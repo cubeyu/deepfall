@@ -71,6 +71,104 @@ boot() {
   return $ok
 }
 
+# Only remove named components. Never resolve a redirect and then delete its target.
+private_path() (
+  path=$1
+  case "$path" in /*) ;; *) exit 1 ;; esac
+  while [ "$path" != / ]; do
+    [ -n "$path" ] && [ ! -L "$path" ] || exit 1
+    path=${path%/*}; [ -n "$path" ] || path=/
+  done
+)
+# Compare directory identities up the physical parent chain, including aliases
+# on case-insensitive volumes. Failure to traverse means we cannot rule out overlap.
+contains_dir() (
+  cd -P "$2" || exit 0
+  while ! [ . -ef "$1" ]; do
+    [ . -ef / ] && exit 1
+    cd -P .. || exit 0
+  done
+)
+protect() {
+  [ -d "$1" ] || return 0
+  for target in "$root" "$office" "$office.part"; do
+    [ -d "$target" ] || continue
+    if contains_dir "$1" "$target" || contains_dir "$target" "$1"; then exit 1; fi
+  done
+}
+saved() { plutil -extract "$1" raw -o - "$plist" 2>/dev/null || :; }
+office="$HOME/.local/share/deepfall/office-venv"
+own_office() {
+  [ "$venv" = "$office" ] && private_path "$office" && [ ! -L "$office.part" ]
+}
+# Leave unrecognised files, including documents saved in cwd. A report is the
+# directory made by saveRecord, not everything in the folder the user opened.
+clear_data() {
+  for dir in "$root/没做好的"/????-??-??T??-??-??Z-??????; do
+    [ -d "$dir" ] && printf '%s\n' "${dir##*/}" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}-[0-9]{2}-[0-9]{2}Z-[[:alnum:]]{6}$' || continue
+    [ ! -L "$dir" ] && [ ! -L "$dir/截图" ] || continue
+    raw="$dir/原始记录.jsonl"; log="$dir/过程.md"
+    [ ! -L "$raw" ] && [ -f "$raw" ] && head -n 1 "$raw" | grep -Eq '^\{"type":"session","version":[0-9]+,"id":"deepfall-[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}"' || raw=""
+    [ ! -L "$log" ] && [ -f "$log" ] && head -n 3 "$log" | tail -n 1 | grep -q '^Deepfall ' || log=""
+    [ -n "$raw$log" ] || continue
+    for image in "$dir/截图"/screen-*; do
+      [ ! -L "$image" ] && [ -f "$image" ] && printf '%s\n' "${image##*/}" | grep -Eq '^screen-[0-9]+\.(jpg|png|webp|gif)$' || continue
+      if [ -n "$raw" ]; then
+        digest=$(shasum -a 256 <"$image") || return 1
+        grep -Fq "\"attachmentId\":\"sha256:${digest%% *}\"" "$raw" || continue
+      else
+        grep -Fq "](截图/${image##*/})" "$log" || continue
+      fi
+      rm -f "$image" || return 1
+    done
+    for file in "$log" "$raw"; do [ -z "$file" ] || rm -f "$file" || return 1; done
+    rmdir "$dir/截图" "$dir" 2>/dev/null || :
+  done
+  for dir in "$root"/node-v[0-9]* "$root"/.deepfall-host.?????? "$root"/host.old.[0-9]*; do
+    [ -d "$dir" ] && printf '%s\n' "${dir##*/}" | grep -Eq '^(node-v[0-9]+\.[0-9]+\.[0-9]+|\.deepfall-host\.[a-zA-Z0-9]{6}|host\.old\.[0-9]+)$' || continue
+    rm -rf "$dir" || return 1
+  done
+  rm -rf "$root/host" "$office" "$office.part" || return 1
+  for skin in "$root/skins/"* "$root/skins/".staging-*; do
+    [ -d "$skin" ] && printf '%s\n' "${skin##*/}" | grep -Eq '^(\.staging-)?[[:xdigit:]]{8}(-[[:xdigit:]]{4}){3}-[[:xdigit:]]{12}$' || continue
+    rm -rf "$skin" || return 1
+  done
+  # A wallpaper can still be the user's current desktop. Do not remove it.
+  tmp=$(getconf DARWIN_USER_TEMP_DIR) || return 1
+  [ -n "$tmp" ] && [ -O "$tmp" ] || return 1
+  for wav in "$tmp"/deepfall-voice-*.wav; do
+    [ -f "$wav" ] && [ -O "$wav" ] && printf '%s\n' "${wav##*/}" | grep -Eq '^deepfall-voice-[[:xdigit:]]{8}(-[[:xdigit:]]{4}){3}-[[:xdigit:]]{12}\.wav$' || continue
+    rm -f "$wav" || return 1
+  done
+  data="$root/home"
+  for part in logs storage storages packages; do
+    rm -rf "$data/$part" || return 1
+  done
+  # Never follow links. Remove only DSH's own files and their empty parents.
+  if [ -d "$data" ]; then (
+    cd "$data" || exit 1
+    uuid='[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}'
+    for dir in attachments cache sessions deepfall-spill-*; do
+      [ -d "$dir" ] && [ ! -L "$dir" ] || continue
+      case "$dir" in
+        attachments) dirs="attachments(/v1(/(objects(/[a-f0-9]{2})?|tmp))?)?"
+          files="attachments/v1/(objects/[a-f0-9]{2}/[a-f0-9]{64}|tmp/$uuid)" ;;
+        cache) dirs="cache(/attachments(/request-images(/[a-f0-9]{2})?)?)?"
+          files="cache/attachments/request-images/[a-f0-9]{2}/[a-f0-9]{64}(\.$uuid\.tmp)?" ;;
+        sessions) dirs='sessions(/\.segments)?'; files='sessions/\.segments/sessions\.sqlite(-wal|-shm|-journal)?' ;;
+        *) printf '%s\n' "$dir" | grep -Eq "^deepfall-spill-[1-9][0-9]{0,9}-$uuid$" || continue
+          dirs="$dir(/session-[a-f0-9]{12})?"; files="$dir/session-[a-f0-9]{12}/[a-f0-9]{12}-[a-zA-Z0-9_.~-]+\.txt" ;;
+      esac
+      find -E "$dir" -depth -maxdepth 4 \( -type f -regex "$files" -o -type d -regex "$dirs" -empty \) -delete || exit 1
+    done
+  ) || return 1; fi
+  rm -f "$data/.credentials.yaml" || return 1
+  rm -rf "$data/profiles/deepfall" || return 1
+  rmdir "$data/profiles" "$data/agents" "$data" "$root/没做好的" "$root/skins" "$root/cwd" "$root" 2>/dev/null || :
+  [ ! -e "$root" ] || retained=yes
+  [ ! -e "$office" ] && [ ! -e "$office.part" ]
+}
+
 case "$1" in
 run)
   # Also after the host was reinstalled or Deepfall.app updated itself.
@@ -166,32 +264,56 @@ stop)
   else say "Deepfall 没有在运行。" "Deepfall isn't running."
   fi
   ;;
-uninstall)
-  launchctl bootout "$domain/$label" 2>/dev/null
+uninstall|uninstall-app)
+  root="$HOME/Library/Application Support/Deepfall"
+  retained=no
+  [ -n "$HOME" ] && [ "$HOME" != / ] && private_path "$plist" || exit 1
   if [ "$2" = --all ]; then
-    # Everything Deepfall owns and nothing else: the daily DSH folder is never removed.
-    p=$(hosts || pids) && kill $p
-    i=0; while up && [ $i -lt 20 ]; do sleep 0.5; i=$((i + 1)); done
-    # Only once the host and its parent are gone do the folders, then the login item that
-    # names them for a retry, and the keychain item go.
-    up && { say "Deepfall 后台没有在 10 秒内退出，数据和钥匙串条目都还在，请稍后重试。" "Deepfall didn't quit within 10 seconds. Your data and keychain items are still here. Try again in a bit." >&2; exit 1; }
-    launchctl enable "$domain/$label" 2>/dev/null
-    for d in "$home" "$host" "$HOME/Library/Application Support/Deepfall"; do
-      case "$d" in ""|/|"$HOME"|"$daily"|"$daily"/*) continue ;; esac
-      case "$daily" in "$d"/*) continue ;; esac
-      rm -rf "$d" || { say "没能删除 ${d}，开机自启项和钥匙串条目都还在，请稍后重试。" "Couldn't delete ${d}. The login item and keychain items are still here. Try again in a bit." >&2; exit 1; }
+    # Custom homes and hosts (including old login items) may be shared.
+    for path in "$root/home/profiles" "$root/没做好的" "$root/skins" "$office" "$office.part"; do
+      private_path "$path" || exit 1
     done
-    rm -f "$plist" || exit 1
-    # The optional office extension too, where Deepfall puts it itself: a folder DEEPFALL_OFFICE_VENV names is the user's own.
-    d="$HOME/.local/share/deepfall/office-venv"; rm -rf "$d" "$d.part"
-    defaults delete app.deepfall.panel 2>/dev/null
-    for v in "" .openai .gemini .kimi .kimi-intl .custom .trial; do
-      while security delete-generic-password -s "app.deepfall.api-key$v" >/dev/null 2>&1; do :; done
+    # A fresh terminal need not have inherited the paths in the login item.
+    [ ! -e "$plist" ] || plutil -lint "$plist" >/dev/null || exit 1
+    for key in DEEPFALL_HOME DEEPFALL_HOST DEEPFALL_OFFICE_VENV; do
+      case "$key" in
+        DEEPFALL_HOME) current=$home; standard="$root/home" ;;
+        DEEPFALL_HOST) current=$host; standard="$root/host" ;;
+        DEEPFALL_OFFICE_VENV) current=$venv; standard=$office ;;
+      esac
+      for path in "$current" "$(saved EnvironmentVariables.$key)"; do
+        [ -n "$path" ] && [ "$path" != "$standard" ] || continue
+        retained=yes
+        protect "$path"
+      done
     done
-    say "已停止后台，删除了 Deepfall 的数据、办公扩展和专用钥匙串条目；日常 DSH 没有改动。" "Deepfall is stopped, and its data, office extension, and keychain items are deleted. DSH itself wasn't touched."
-    exit 0
+    for path in "$daily" "$HOME/.dsh" "$(saved EnvironmentVariables.DAILY_DSH_HOME)" "$(saved WorkingDirectory)"; do
+      protect "$path"
+    done
   fi
-  rm -f "$plist" && say "已移除开机自启。" "Deepfall won't start at login anymore."
+  launchctl bootout "$domain/$label" 2>/dev/null
+  if [ "$2" = --all ] || [ "$1" = uninstall-app ]; then
+    p=$(hosts || pids) && kill $p
+    i=0; while { up || loaded; } && [ $i -lt 20 ]; do sleep 0.5; i=$((i + 1)); done
+    if up || loaded; then say "后台没有退出，请稍后重试。" "The background service is still running. Try again later." >&2; exit 1; fi
+  fi
+  if [ "$2" = --all ]; then
+    for v in "" .openai .gemini .kimi .kimi-intl .custom .trial; do
+      security delete-generic-password -a Deepfall -s "app.deepfall.api-key$v" >/dev/null 2>&1
+      security find-generic-password -a Deepfall -s "app.deepfall.api-key$v" >/dev/null 2>&1
+      [ $? = 44 ] || exit 1
+    done
+    defaults delete app.deepfall.panel 2>/dev/null
+    defaults read app.deepfall.panel >/dev/null 2>&1 && exit 1
+    launchctl enable "$domain/$label" 2>/dev/null || exit 1
+    clear_data || exit 1
+  fi
+  rm -f "$plist" && [ ! -e "$plist" ] || exit 1
+  if [ "$retained" = yes ]; then
+    say "保留了文档或无法确认归属的文件，请检查数据文件夹。" "Documents or unrecognized files remain. Check the data folder." >&2
+    exit 3
+  fi
+  say "已移除开机自启。" "Deepfall won't start at login anymore."
   pids >/dev/null && say "还有从终端启动的 Deepfall 在运行，可用 deepfall stop 停止。" "A Deepfall started from Terminal is still running. To stop it, run: deepfall stop"
   exit 0
   ;;
@@ -201,6 +323,7 @@ office)
   # wheels only, so nothing compiles and the system's /usr/bin/python3 never runs. Each download comes from whichever of
   # the official source and the public domestic mirrors first sends 64 KB, or in English from the official one, the next
   # on failure. No key reaches it.
+  own_office || { say "保留自定义或链接的办公环境。" "Custom or linked Office folders are left alone."; exit 1; }
   part="$venv.part"; olog="$home/logs/office.log"
   case "$2" in
   uninstall) rm -rf "$venv" "$part" && say "已卸载办公文档直编。" "Removed. Deepfall won't edit Office files in place anymore."; exit ;;
