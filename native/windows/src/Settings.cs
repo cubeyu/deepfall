@@ -231,7 +231,7 @@ namespace Deepfall
         {
             welcome.Visibility = tab == "account" && !Maker.All.Any(m => m.Stored) ? Visibility.Visible : Visibility.Collapsed;
             // The invite code is asked for first; the way with a key follows once it is skipped.
-            invite.Visibility = welcome.Visibility == Visibility.Visible && Maker.Offered && panel.Own == null ? Visibility.Visible : Visibility.Collapsed;
+            invite.Visibility = welcome.Visibility == Visibility.Visible && Maker.Relay.Length > 0 && panel.Own == null ? Visibility.Visible : Visibility.Collapsed;
             if (invite.Visibility == Visibility.Visible) welcome.Visibility = Visibility.Collapsed;
             if (before != null)
             {

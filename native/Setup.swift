@@ -51,8 +51,6 @@ final class Setup: ObservableObject {
         Vendor(id: "custom", name: tr("自己填"), company: "", list: "",
                about: tr("接别家兼容 OpenAI 的模型，或者自己电脑上跑的。截图和指令发到你填的这个地址。它不带语音识别：连了 DeepSeek，说话的录音就发给 DeepSeek 识别；没连就先打字。"), links: [])
     }
-    // The onboarding offers it outside the regions OpenAI leaves out; the settings always do.
-    static let invites = relay != nil && !["CN", "HK", "MO"].contains(Locale.current.region?.identifier ?? "")
     static let support = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Deepfall")
     // The plugin in the profile the login item names, else the default one.
     static var plugin: String { (agent["DEEPFALL_HOME"] ?? support.appendingPathComponent("home").path) + "/profiles/deepfall/node_modules/dsh-flash-control" }
