@@ -48,6 +48,7 @@ namespace Deepfall
         string? atlasFile, cue, work;
         string act = "", mood = "idle";
         int gen, rests, pastime = 4, pastimes;
+        bool idleCue;
         bool looped, napping, asleep, running, closed, moved, tucked, fullscreen, shy, lifted;
         double napAt, awayAt, glideAt, cueEnd, began, workFrom, worked, petAfter;
         // The window being worked in (screen pixels) and the pointer's recent passes over the pet, for a rub.
@@ -65,6 +66,7 @@ namespace Deepfall
         {
             (Dir, this.skin, this.place, this.motion, this.held, this.zoom) = (dir, skin, place, motion, held, zoom);
             bluebell = dir == Shelf.Builtin;
+            if (bluebell) { pastime = 2; pastimes = random.Next(3); }
             Width = Math.Round(skin.Width * zoom); Height = Math.Round(skin.Height * zoom); ContextMenu = menu;
             WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent; ResizeMode = ResizeMode.NoResize;
             Topmost = true; ShowInTaskbar = false; ShowActivated = false;
@@ -171,7 +173,7 @@ namespace Deepfall
             if (hwnd != IntPtr.Zero) Native.ExStyle(hwnd, shy ? Native.ExTransparent : 0, shy ? 0 : Native.ExTransparent);
             (this.shy, spot) = (shy, over);
             Fade();
-            if (urgent) cue = null;
+            if (urgent || bluebell && idleCue && (shy || act != "idle")) cue = null;
             if (act != mood)
             {
                 if (act == "working") workFrom = Now; else if (mood == "working") (worked, work) = (Now - workFrom, null);
@@ -201,7 +203,7 @@ namespace Deepfall
             (napAt, awayAt) = (Now + 180, Now);
             if (asleep) { asleep = false; if (Has("stretch")) Play("stretch"); else Start(Scene); }
             else if (napping) Start(act);
-            else if (cue is string c && (c == "eating" || c == "bubble" || hard && c == "petted")) { cue = null; Retarget(); }
+            else if (cue is string c && (idleCue || hard && c == "petted")) { cue = null; Retarget(); }
             Peek(false);
         }
 
@@ -229,7 +231,11 @@ namespace Deepfall
             if (want == act || Pet.Busy(want) && Pet.Busy(act) && Now - began < 1.5 && !looped) return;
             Start(want);
         }
-        void Play(string name, double seconds = 0) { (cue, cueEnd) = (name, seconds > 0 ? Now + seconds : 0); Start(name); }
+        void Play(string name, double seconds = 0, bool idle = false)
+        {
+            (cue, cueEnd, idleCue) = (name, seconds > 0 ? Now + seconds : 0, idle);
+            Start(name);
+        }
         // A rub over the top half of a pet at rest, out in the open with the panel away: petted for 2.5 s, then 3 s before the next.
         void Felt(Point p)
         {
@@ -316,11 +322,14 @@ namespace Deepfall
                     napping = true; running = false; return;
                 }
                 if (Scene != act) { Start(Scene); return; }
-                var pastime = new[] { "eating", "bubble" }.Where(Has).ToArray();
-                if (act == "idle" && pastime.Length > 0 && rests + 1 >= this.pastime)
+                // Rotate at existing rest boundaries only. A spontaneous stretch yields like eating,
+                // unlike waking or finishing a long task. Never push back the sleep deadline.
+                var pastime = (bluebell ? new[] { "bubble", "stretch", "eating" } : new[] { "eating", "bubble" }).Where(Has).ToArray();
+                if (act == "idle" && pastime.Length > 0 && rests + 1 >= this.pastime &&
+                    (!bluebell || !held() && !IsMouseOver && !tucked && !shy && napAt - Now > 7))
                 {
-                    (rests, this.pastime) = (0, random.Next(4, 7));
-                    Play(pastime[pastimes++ % pastime.Length]);
+                    (rests, this.pastime) = (0, bluebell ? random.Next(3, 5) : random.Next(4, 7));
+                    Play(pastime[pastimes++ % pastime.Length], idle: true);
                     return;
                 }
                 rests++;

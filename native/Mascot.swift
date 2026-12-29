@@ -185,6 +185,7 @@ final class Mascot {
     // a rub being felt and when the next may count; idle rounds rested since the last pastime.
     private var work: String?, began = 0.0, workFrom = 0.0, worked = 0.0, spot: CGRect?, shy = false, lifted = false
     private var rub = [(Double, CGFloat)](), petAfter = 0.0, rests = 0, pastime = 4, pastimes = 0
+    private var idleCue = false
     private var off = Set<String>(), observers: [(NotificationCenter, NSObjectProtocol)] = [], closed = false
     // At an edge: the free area it hides in, whether it is tucked in now, and what holds it out (the bar open,
     // the pointer on it, a drag); out of the way of a full-screen window, it is off the screen and still.
@@ -198,6 +199,7 @@ final class Mascot {
     init(_ dir: URL, bluebell: Bool = false) {
         self.dir = dir
         self.bluebell = bluebell
+        if bluebell { pastime = 2; pastimes = .random(in: 0..<3) }
         win.level = .floating
         win.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenNone]
         (win.backgroundColor, win.isOpaque, win.hasShadow) = (.clear, false, false)
@@ -327,7 +329,7 @@ final class Mascot {
         (self.shy, spot) = (shy, over)
         win.ignoresMouseEvents = shy
         fade()
-        if urgent { cue = nil }
+        if urgent || (bluebell && idleCue && (shy || act != "idle")) { cue = nil }
         if act != base {
             if act == "working" { workFrom = now } else if base == "working" { (worked, work) = (now - workFrom, nil) }
             (base, asleep, napAt) = (act, false, now + 180)
@@ -354,7 +356,7 @@ final class Mascot {
         napAt = now + 180
         if asleep { asleep = false; return has("stretch") ? play("stretch") : start(scene) }
         if napping { return start(act) }
-        if let c = cue, ["eating", "bubble"].contains(c) || hard && c == "petted" { cue = nil; retarget() }
+        if let c = cue, idleCue || hard && c == "petted" { cue = nil; retarget() }
     }
 
     private var now: Double { ProcessInfo.processInfo.systemUptime }
@@ -377,7 +379,10 @@ final class Mascot {
         guard want != act, !(Mascot.busy(want) && Mascot.busy(act) && now - began < 1.5 && !looped) else { return }
         start(want)
     }
-    private func play(_ act: String, for seconds: Double = 0) { (cue, cueEnd) = (act, seconds > 0 ? now + seconds : 0); start(act) }
+    private func play(_ act: String, for seconds: Double = 0, idle: Bool = false) {
+        (cue, cueEnd, idleCue) = (act, seconds > 0 ? now + seconds : 0, idle)
+        start(act)
+    }
     // A rub: the pointer, no button down, going back and forth over the top half of a pet at rest, out in the open.
     private func felt(_ p: NSPoint) {
         let t = now
@@ -471,11 +476,14 @@ final class Mascot {
             }
             if scene != act { return start(scene) }
             cover()
-            let pastime = ["eating", "bubble"].filter(has)
-            if act == "idle", !pastime.isEmpty, (rests + 1) >= self.pastime {
+            // Rotate the quiet clips at existing rest boundaries. A spontaneous stretch yields like eating,
+            // unlike a stretch on waking or finishing a long task. Never push back the sleep deadline.
+            let pastime = (bluebell ? ["bubble", "stretch", "eating"] : ["eating", "bubble"]).filter(has)
+            if act == "idle", !pastime.isEmpty, rests + 1 >= self.pastime,
+               !bluebell || (!held && !hovering && !tucked && !shy && napAt - now > 7) {
                 let pick = pastime[pastimes % pastime.count]
-                (rests, self.pastime, pastimes) = (0, .random(in: 4...6), pastimes + 1)
-                return play(pick)
+                (rests, self.pastime, pastimes) = (0, .random(in: bluebell ? 3...4 : 4...6), pastimes + 1)
+                return play(pick, idle: true)
             }
             rests += 1
             return wait(.random(in: 12...18), tolerance: 3) { $0.due = true; $0.fetch(1) }
