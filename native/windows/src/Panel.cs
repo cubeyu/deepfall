@@ -423,7 +423,7 @@ namespace Deepfall
             Say($"{line}");
             if (composing || input.Text.Length != 0) OpenText(line);
         }
-        void Submit(string text, bool spoken)
+        void Submit(string text, bool spoken, string? origin = null)
         {
             if (!spoken && DirectChoice(text, false)) return;
             text = text.Trim();
@@ -446,7 +446,7 @@ namespace Deepfall
                 ? new { id, name = names[0], pid, windowId = front.ToString() } : null;
             ClearGuide();
             if (Teaching) teachAt = clock.Elapsed.TotalSeconds;
-            host.Send(new { action = "submit", text, frontmost, mode = Mode, n = asks });
+            host.Send(new { action = "submit", text, frontmost, mode = Mode, n = asks, id = origin ?? (spoken ? "voice" : null) });
             // Hand the foreground back: DSH's helper may need it, and the user's window is the default target.
             if (!Teaching) Native.AllowSetForegroundWindow(Native.AsfwAny);
             if (IsActive && previous != IntPtr.Zero && pid == previousPid && voice == null) Native.SetForegroundWindow(previous);
@@ -781,7 +781,7 @@ namespace Deepfall
             Width = w;
         }
         // 看看我在忙啥 from the menu: sent as a typed line would be, leaving any draft in the box.
-        public void Glance() => Submit(Pet.GlanceLine, true);
+        public void Glance() => Submit(Pet.GlanceLine, true, "prompt");
         public bool CanContinue => yieldId != null;
         public bool CanStop => Working || phase == "paused";
 
