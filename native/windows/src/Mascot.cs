@@ -24,6 +24,7 @@ namespace Deepfall
     {
         public readonly string Dir;
         readonly Skin skin;
+        readonly bool bluebell;
         readonly PetPlace place;
         readonly Func<bool> motion, held;
         // The size chosen in settings (#618): 0.75, 1 or 1.3125 times the skin's own. Its edges, the panel beside it, its head
@@ -33,6 +34,9 @@ namespace Deepfall
         // Hidden at the top edge it hangs upside down, so its face and eyes peek out; at the left edge its peek is mirrored.
         readonly RotateTransform turn = new RotateTransform();
         readonly ScaleTransform flip = new ScaleTransform();
+        readonly MatrixTransform pose = new MatrixTransform();
+        Clip? shown;
+        int leading;
         readonly DispatcherTimer timer = new DispatcherTimer(DispatcherPriority.Render), glide = new DispatcherTimer(DispatcherPriority.Render),
             watch = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(0.5) };
         static readonly int self = Process.GetCurrentProcess().Id;
@@ -45,6 +49,7 @@ namespace Deepfall
         string? atlasFile, cue, work;
         string act = "", mood = "idle";
         int gen, rests, pastime = 4, pastimes;
+        bool idleCue;
         bool looped, napping, asleep, running, closed, moved, tucked, fullscreen, shy, lifted;
         double napAt, awayAt, glideAt, cueEnd, began, workFrom, worked, petAfter;
         // The window being worked in (screen pixels) and the pointer's recent passes over the pet, for a rub.
@@ -61,13 +66,19 @@ namespace Deepfall
         public Mascot(string dir, Skin skin, PetPlace place, Func<bool> motion, Func<bool> held, ContextMenu menu, double zoom = 1)
         {
             (Dir, this.skin, this.place, this.motion, this.held, this.zoom) = (dir, skin, place, motion, held, zoom);
+            bluebell = dir == Shelf.Builtin;
+            if (bluebell) { pastime = 2; pastimes = random.Next(3); }
             Width = Math.Round(skin.Width * zoom); Height = Math.Round(skin.Height * zoom); ContextMenu = menu;
             WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent; ResizeMode = ResizeMode.NoResize;
             Topmost = true; ShowInTaskbar = false; ShowActivated = false;
             RenderOptions.SetBitmapScalingMode(pic, BitmapScalingMode.HighQuality);
             Words();
             Content = pic;
-            pic.RenderTransform = new TransformGroup { Children = { flip, turn } };
+            var transforms = new TransformGroup();
+            if (bluebell) transforms.Children.Add(pose);
+            transforms.Children.Add(flip);
+            transforms.Children.Add(turn);
+            pic.RenderTransform = transforms;
             // The tray icon's way: the pet takes the foreground for its menu, so Esc or a click anywhere else closes it.
             // A left click still never activates it; when the menu goes with the pet still in front, the window the
             // user had gets the foreground back.
@@ -126,7 +137,26 @@ namespace Deepfall
             Start(Scene);
         }
 
-        public Native.Rect Bounds { get { Native.GetWindowRect(hwnd, out var r); return r; } }
+        Native.Rect CanvasBounds { get { Native.GetWindowRect(hwnd, out var r); return r; } }
+        // The panel, placement and gestures use the original square, even while a click-through action
+        // has extra canvas on the sides. Only the overlap check needs the whole picture.
+        public Native.Rect Bounds
+        {
+            get
+            {
+                var r = CanvasBounds;
+                if (bluebell) { r.Left += leading; r.Right = r.Left + r.Bottom - r.Top; }
+                return r;
+            }
+        }
+        double CanvasWidth => shy && shown != null ? Math.Ceiling(Height * shown.Pose.width / 256) : Height;
+        void ResizeCanvas()
+        {
+            if (Width == CanvasWidth) return;
+            var at = Bounds;
+            Width = CanvasWidth;
+            Move(at.Left, at.Top);
+        }
         // A new size from settings: once the window has it, placed again at its saved share, as after a change of scale.
         public double Zoom
         {
@@ -134,11 +164,24 @@ namespace Deepfall
             {
                 if (value == zoom || closed) return;
                 (zoom, Width, Height) = (value, Math.Round(skin.Width * value), Math.Round(skin.Height * value));
+                if (bluebell) { leading = 0; Width = CanvasWidth; }
+                LayoutPicture();
                 Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => { if (press == null && !closed) { Place(); Moved?.Invoke(); } }));
             }
         }
         int Px(double dip) => (int)Math.Round(dip * VisualTreeHelper.GetDpi(this).DpiScaleX);
-        void Move(int x, int y) { Native.SetWindowPos(hwnd, IntPtr.Zero, x, y, 0, 0, 0x0001 | 0x0004 | 0x0010); Fade(); }
+        void Move(int x, int y)
+        {
+            leading = 0;
+            if (bluebell && Width > Height)
+            {
+                var area = Screen().work;
+                var left = Math.Max(area.Left, Math.Min(x - Px((Width - Height) / 2), area.Right - Px(Width)));
+                leading = x - left;
+            }
+            Native.SetWindowPos(hwnd, IntPtr.Zero, x - leading, y, 0, 0, 0x0001 | 0x0004 | 0x0010);
+            Fade();
+        }
 
         public void Dispose()
         {
@@ -159,10 +202,16 @@ namespace Deepfall
         // worked in (`over`, screen pixels) and stays clear on an empty part of the desktop.
         public void Update(string act, bool urgent, bool shy, Native.Rect? over)
         {
-            if (hwnd != IntPtr.Zero) Native.ExStyle(hwnd, shy ? Native.ExTransparent : 0, shy ? 0 : Native.ExTransparent);
             (this.shy, spot) = (shy, over);
+            if ((!shy || act != "working") && shown != null && shown.Pose.width > 256)
+            {
+                shown = null;
+                pic.Source = null;
+                ResizeCanvas();
+            }
+            if (hwnd != IntPtr.Zero) Native.ExStyle(hwnd, shy ? Native.ExTransparent : 0, shy ? 0 : Native.ExTransparent);
             Fade();
-            if (urgent) cue = null;
+            if (urgent || bluebell && idleCue && (shy || act != "idle")) cue = null;
             if (act != mood)
             {
                 if (act == "working") workFrom = Now; else if (mood == "working") (worked, work) = (Now - workFrom, null);
@@ -170,7 +219,7 @@ namespace Deepfall
             }
             Retarget();
         }
-        void Fade() => Opacity = shy && spot is Native.Rect r && Pet.Overlaps(Bounds, r) ? 0.25 : 1;
+        void Fade() => Opacity = shy && spot is Native.Rect r && Pet.Overlaps(CanvasBounds, r) ? 0.25 : 1;
         // A task's step: typing, the pointer, the blackboard, drawing, the web, carrying files or sweating over an error; one
         // of no kind, or one this skin lacks, is plain working.
         public void Step(string? kind)
@@ -192,7 +241,7 @@ namespace Deepfall
             (napAt, awayAt) = (Now + 180, Now);
             if (asleep) { asleep = false; if (Has("stretch")) Play("stretch"); else Start(Scene); }
             else if (napping) Start(act);
-            else if (cue is string c && (c == "eating" || c == "bubble" || hard && c == "petted")) { cue = null; Retarget(); }
+            else if (cue is string c && (idleCue || hard && c == "petted")) { cue = null; Retarget(); }
             Peek(false);
         }
 
@@ -220,7 +269,11 @@ namespace Deepfall
             if (want == act || Pet.Busy(want) && Pet.Busy(act) && Now - began < 1.5 && !looped) return;
             Start(want);
         }
-        void Play(string name, double seconds = 0) { (cue, cueEnd) = (name, seconds > 0 ? Now + seconds : 0); Start(name); }
+        void Play(string name, double seconds = 0, bool idle = false)
+        {
+            (cue, cueEnd, idleCue) = (name, seconds > 0 ? Now + seconds : 0, idle);
+            Start(name);
+        }
         // A rub over the top half of a pet at rest, out in the open with the panel away: petted for 2.5 s, then 3 s before the next.
         void Felt(Point p)
         {
@@ -255,7 +308,11 @@ namespace Deepfall
                 Show(0);
             })));
         }
-        void Halt() { gen++; timer.Stop(); then = null; }
+        void Halt()
+        {
+            gen++; timer.Stop(); then = null;
+            if (bluebell) pic.BeginAnimation(OpacityProperty, null);
+        }
         // A broken action plays what stands in for it from then on; a broken idle gives up the skin.
         void Failed()
         {
@@ -264,9 +321,27 @@ namespace Deepfall
             skin.Clips.Remove(shown);
             Start(act);
         }
+        // Match the Mac: scale around the cell centre, then offset in the 256px artwork before mirroring.
+        // Only the picture changes, never the window, the pointer's grip or the panel anchor.
+        void LayoutPicture()
+        {
+            if (shown == null) return;
+            var (k, x, y, _) = shown.Pose;
+            pose.Matrix = new Matrix(k, 0, 0, k, Height * x / 256, Height * y / 256);
+        }
         void Show(int i)
         {
             if (atlas == null || clip == null) return;
+            if (bluebell && shown != clip)
+            {
+                // Only the incoming picture, never two faces or a delayed drag. Loops don't re-enter.
+                if (shown != null && running && !tucked && Playing)
+                    pic.BeginAnimation(OpacityProperty, new DoubleAnimation(0.74, 1, TimeSpan.FromMilliseconds(100))
+                    { FillBehavior = FillBehavior.Stop, EasingFunction = new QuadraticEase() });
+                shown = clip;
+                ResizeCanvas();
+                LayoutPicture();
+            }
             pic.Source = Cut(atlas, clip, i);
             if (!running) return;
             var last = i == clip.Count - 1;
@@ -286,11 +361,14 @@ namespace Deepfall
                     napping = true; running = false; return;
                 }
                 if (Scene != act) { Start(Scene); return; }
-                var pastime = new[] { "eating", "bubble" }.Where(Has).ToArray();
-                if (act == "idle" && pastime.Length > 0 && rests + 1 >= this.pastime)
+                // Rotate at existing rest boundaries only. A spontaneous stretch yields like eating,
+                // unlike waking or finishing a long task. Never push back the sleep deadline.
+                var pastime = (bluebell ? new[] { "bubble", "stretch", "eating" } : new[] { "eating", "bubble" }).Where(Has).ToArray();
+                if (act == "idle" && pastime.Length > 0 && rests + 1 >= this.pastime &&
+                    (!bluebell || !held() && !IsMouseOver && !tucked && !shy && napAt - Now > 7))
                 {
-                    (rests, this.pastime) = (0, random.Next(4, 7));
-                    Play(pastime[pastimes++ % pastime.Length]);
+                    (rests, this.pastime) = (0, bluebell ? random.Next(3, 5) : random.Next(4, 7));
+                    Play(pastime[pastimes++ % pastime.Length], idle: true);
                     return;
                 }
                 rests++;

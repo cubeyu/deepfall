@@ -11,6 +11,7 @@ struct Refusal: Error { let why: String; init(_ why: String) { self.why = why } 
 // top to bottom, with one time for every frame or one per frame.
 struct Clip {
     let url: URL, columns: Int, delays: [Double], cell: CGSize
+    var pose = (scale: 1.0, x: 0.0, y: 0.0, width: 256.0)
     var count: Int { delays.count }
 }
 
@@ -29,10 +30,16 @@ struct Skin {
     static func manifest(_ dir: URL) -> [String: Any]? { json(dir.appendingPathComponent("skin.json")) }
 
     // Every named action is checked; a missing or broken one plays idle, and without a readable idle there is no skin.
-    init?(_ dir: URL) {
+    init?(_ dir: URL, bluebell: Bool = false) {
         guard let m = Skin.manifest(dir), let states = m["states"] as? [String: [String: Any]] else { return nil }
         var clips = [String: Clip]()
-        for act in Skin.acts { if let s = states[act], let file = s["file"] as? String { clips[act] = try? Skin.clip(dir, file, s) } }
+        for act in Skin.acts {
+            guard let s = states[act], let file = s["file"] as? String else { continue }
+            clips[act] = try? Skin.clip(dir, file, s)
+            if bluebell, let p = s["pose"] as? [Double], p.count >= 3 {
+                clips[act]?.pose = (p[0], p[1], p[2], p.count == 4 ? p[3] : 256)
+            }
+        }
         guard let idle = clips["idle"] else { return nil }
         let scale = max(1, min(4, m["scale"] as? Double ?? 2))
         (self.clips, size) = (clips, CGSize(width: round(idle.cell.width / scale), height: round(idle.cell.height / scale)))
@@ -169,6 +176,9 @@ final class Mascot {
     let dir: URL
     let win = PetWindow(contentRect: NSRect(x: 0, y: 0, width: 128, height: 128), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
     private let view = PetView(), pic = CALayer(), reel = Reel()
+    private let bluebell: Bool
+    private var shown: Clip?
+    private var leading: CGFloat = 0
     private(set) var skin: Skin?
     var clicked = {}, moved = {}, broken = {}, menu: (NSEvent, NSView) -> Void = { _, _ in }
     private var act = "", base = "idle", cue: String?, cueEnd = 0.0, clip: Clip?, gen = 0, looped = false
@@ -178,6 +188,7 @@ final class Mascot {
     // a rub being felt and when the next may count; idle rounds rested since the last pastime.
     private var work: String?, began = 0.0, workFrom = 0.0, worked = 0.0, spot: CGRect?, shy = false, lifted = false
     private var rub = [(Double, CGFloat)](), petAfter = 0.0, rests = 0, pastime = 4, pastimes = 0
+    private var idleCue = false
     private var off = Set<String>(), observers: [(NotificationCenter, NSObjectProtocol)] = [], closed = false
     // At an edge: the free area it hides in, whether it is tucked in now, and what holds it out (the bar open,
     // the pointer on it, a drag); out of the way of a full-screen window, it is off the screen and still.
@@ -188,8 +199,10 @@ final class Mascot {
     var zoom: CGFloat = 1 { didSet { if zoom != oldValue, skin != nil { fit(); moved() } } }
 
     func name() { view.setAccessibilityLabel(tr("Deepfall 桌宠，点一下输入指令")) }
-    init(_ dir: URL) {
+    init(_ dir: URL, bluebell: Bool = false) {
         self.dir = dir
+        self.bluebell = bluebell
+        if bluebell { pastime = 2; pastimes = .random(in: 0..<3) }
         win.level = .floating
         win.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenNone]
         (win.backgroundColor, win.isOpaque, win.hasShadow) = (.clear, false, false)
@@ -249,7 +262,7 @@ final class Mascot {
             }))
         }
         Reel.queue.async { [weak self, dir] in
-            let skin = Skin(dir)
+            let skin = Skin(dir, bluebell: bluebell)
             DispatchQueue.main.async { self?.attach(skin) }
         }
     }
@@ -265,15 +278,49 @@ final class Mascot {
     }
     private func fit() {
         guard let skin else { return }
+        leading = 0
         win.setContentSize(NSSize(width: round(skin.size.width * zoom), height: round(skin.size.height * zoom)))
-        pic.frame = view.bounds
         place()
+        layoutPicture()
+    }
+    // The saved position, bar and docking always use the original square. During click-through work only,
+    // let a wide prop extend to either side, taking the spare room on the inside at a screen edge.
+    private var footprint: NSRect {
+        var r = win.frame
+        if bluebell { r.origin.x += leading; r.size.width = r.height }
+        return r
+    }
+    private func canvas(_ r: NSRect) -> NSRect {
+        leading = 0
+        guard shy, let width = shown?.pose.width, width > 256 else { return r }
+        let w = ceil(r.height * width / 256)
+        let x = max(area.minX, min(round(r.midX - w / 2), area.maxX - w))
+        leading = r.minX - x
+        return NSRect(x: x, y: r.minY, width: w, height: r.height)
+    }
+    private func resizeCanvas() {
+        let target = canvas(footprint)
+        if win.frame != target { win.setFrame(target, display: false); fade() }
+    }
+    // Bluebell's pose is fixed for a whole clip: uniform scale around the cell centre, then x right and y down
+    // in the 256px artwork. Calibrated against idle's head and eyes, with room for the full sweep of props.
+    // The window and gesture coordinates stay put. The left peek mirrors its offset as well as its picture.
+    private func layoutPicture() {
+        let box = view.bounds
+        guard let p = shown?.pose else { pic.frame = box; return }
+        let dx = tucked && dock == .left ? -p.x : p.x
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        pic.bounds = CGRect(x: 0, y: 0, width: box.height * p.scale, height: box.height * p.scale)
+        pic.position = CGPoint(x: box.midX + box.height * dx / 256, y: box.midY - box.height * p.y / 256)
+        CATransaction.commit()
     }
     // Where the bar goes beside it, the whole pet even while it hides at an edge; none until the skin has loaded
     // or while a full-screen window has it off the screen.
     var frame: NSRect? {
         guard skin != nil, !covered else { return nil }
-        return NSRect(origin: dock.map { Mascot.docked(win.frame.origin, win.frame.size, $0, area, tucked: false) } ?? win.frame.origin, size: win.frame.size)
+        let f = footprint
+        return NSRect(origin: dock.map { Mascot.docked(f.origin, f.size, $0, area, tucked: false) } ?? f.origin, size: f.size)
     }
     func close() {
         closed = true
@@ -304,9 +351,14 @@ final class Mascot {
     // is over the window being worked in (`over`, AppKit coordinates) and stays clear on an empty part of the desktop.
     func update(_ act: String, urgent: Bool, shy: Bool, over: CGRect?) {
         (self.shy, spot) = (shy, over)
+        if (!shy || act != "working"), let width = shown?.pose.width, width > 256 {
+            shown = nil
+            pic.contents = nil
+            resizeCanvas()
+        }
         win.ignoresMouseEvents = shy
         fade()
-        if urgent { cue = nil }
+        if urgent || (bluebell && idleCue && (shy || act != "idle")) { cue = nil }
         if act != base {
             if act == "working" { workFrom = now } else if base == "working" { (worked, work) = (now - workFrom, nil) }
             (base, asleep, napAt) = (act, false, now + 180)
@@ -333,7 +385,7 @@ final class Mascot {
         napAt = now + 180
         if asleep { asleep = false; return has("stretch") ? play("stretch") : start(scene) }
         if napping { return start(act) }
-        if let c = cue, ["eating", "bubble"].contains(c) || hard && c == "petted" { cue = nil; retarget() }
+        if let c = cue, idleCue || hard && c == "petted" { cue = nil; retarget() }
     }
 
     private var now: Double { ProcessInfo.processInfo.systemUptime }
@@ -356,7 +408,10 @@ final class Mascot {
         guard want != act, !(Mascot.busy(want) && Mascot.busy(act) && now - began < 1.5 && !looped) else { return }
         start(want)
     }
-    private func play(_ act: String, for seconds: Double = 0) { (cue, cueEnd) = (act, seconds > 0 ? now + seconds : 0); start(act) }
+    private func play(_ act: String, for seconds: Double = 0, idle: Bool = false) {
+        (cue, cueEnd, idleCue) = (act, seconds > 0 ? now + seconds : 0, idle)
+        start(act)
+    }
     // A rub: the pointer, no button down, going back and forth over the top half of a pet at rest, out in the open.
     private func felt(_ p: NSPoint) {
         let t = now
@@ -395,7 +450,10 @@ final class Mascot {
         fetch(0)
     }
     // Stops the clock and drops any frame in work or waiting; the frame on screen stays.
-    private func halt() { gen += 1; timer?.invalidate(); timer = nil; next = nil; due = false }
+    private func halt() {
+        gen += 1; timer?.invalidate(); timer = nil; next = nil; due = false
+        pic.removeAnimation(forKey: "arrival")
+    }
     private func fetch(_ i: Int) {
         guard let clip else { return }
         let g = gen
@@ -416,6 +474,20 @@ final class Mascot {
     private func advance() {
         guard let (i, image) = next, let clip else { return }
         (next, due) = (nil, false)
+        if bluebell, shown?.url != clip.url {
+            // Ease in only the incoming picture, never two faces or a delayed drag. Loops don't re-enter.
+            if shown != nil, running, !tucked, playing {
+                let arrival = CABasicAnimation(keyPath: "opacity")
+                arrival.fromValue = 0.74
+                arrival.toValue = 1
+                arrival.duration = 0.10
+                arrival.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                pic.add(arrival, forKey: "arrival")
+            }
+            shown = clip
+            resizeCanvas()
+            layoutPicture()
+        }
         pic.contents = image
         guard running else { return }
         let last = i == clip.count - 1
@@ -434,11 +506,14 @@ final class Mascot {
             }
             if scene != act { return start(scene) }
             cover()
-            let pastime = ["eating", "bubble"].filter(has)
-            if act == "idle", !pastime.isEmpty, (rests + 1) >= self.pastime {
+            // Rotate the quiet clips at existing rest boundaries. A spontaneous stretch yields like eating,
+            // unlike a stretch on waking or finishing a long task. Never push back the sleep deadline.
+            let pastime = (bluebell ? ["bubble", "stretch", "eating"] : ["eating", "bubble"]).filter(has)
+            if act == "idle", !pastime.isEmpty, rests + 1 >= self.pastime,
+               !bluebell || (!held && !hovering && !tucked && !shy && napAt - now > 7) {
                 let pick = pastime[pastimes % pastime.count]
-                (rests, self.pastime, pastimes) = (0, .random(in: 4...6), pastimes + 1)
-                return play(pick)
+                (rests, self.pastime, pastimes) = (0, .random(in: bluebell ? 3...4 : 4...6), pastimes + 1)
+                return play(pick, idle: true)
             }
             rests += 1
             return wait(.random(in: 12...18), tolerance: 3) { $0.due = true; $0.fetch(1) }
@@ -478,20 +553,23 @@ final class Mascot {
     // Slides in 0.18 s. Tucked under the top it hangs upside down, so its head is what shows; at the right edge it holds
     // on and peeks round it, whole, and at the left the same mirrored; a skin without that peek hides half out of sight.
     private func slide(_ inside: Bool, animate: Bool = true) {
-        let to = dock.map { Mascot.docked(win.frame.origin, win.frame.size, $0, area, tucked: inside, whole: has("peek_side")) } ?? win.frame.origin
+        let f = footprint
+        let origin = dock.map { Mascot.docked(f.origin, f.size, $0, area, tucked: inside, whole: has("peek_side")) } ?? f.origin
+        let to = canvas(NSRect(origin: origin, size: f.size))
         tucked = inside && dock != nil
+        if bluebell { layoutPicture() }
         CATransaction.begin()
         CATransaction.setAnimationDuration(0.18)
         CATransaction.setDisableActions(!animate)
         pic.setAffineTransform(tucked && dock == .top ? CGAffineTransform(rotationAngle: .pi) : tucked && dock == .left && has("peek_side") ? CGAffineTransform(scaleX: -1, y: 1) : .identity)
         CATransaction.commit()
         retarget()
-        guard to != win.frame.origin else { return }
-        guard animate else { return win.setFrameOrigin(to) }
+        guard to != win.frame else { return }
+        guard animate else { return win.setFrame(to, display: false) }
         NSAnimationContext.runAnimationGroup { c in
             c.duration = 0.18
             c.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            win.animator().setFrame(NSRect(origin: to, size: win.frame.size), display: false)
+            win.animator().setFrame(to, display: false)
         }
     }
     // Off the screen and still while the front app fills the pet's screen; back when it no longer does.
@@ -527,15 +605,15 @@ final class Mascot {
     // The screen it was last dropped on, at the same share of that screen's free area; with that screen gone, the
     // main screen's bottom right above the Dock, the old place kept for when it comes back.
     func place() {
-        let d = UserDefaults.standard, size = win.frame.size, last = d.string(forKey: "mascot.screen")
+        let d = UserDefaults.standard, size = footprint.size, last = d.string(forKey: "mascot.screen")
         if let screen = NSScreen.screens.first(where: { displayNumber($0).map(String.init) == last }),
            let at = (d.dictionary(forKey: "mascot.at") as? [String: [Double]])?[last ?? ""], at.count >= 2 {
             area = screen.visibleFrame
             dock = at.count > 2 ? Edge(rawValue: Int(at[2])).flatMap { Mascot.open($0, screen.frame, Mascot.others(screen)) ? $0 : nil } : nil
-            win.setFrameOrigin(Mascot.origin(at, size, area))
+            win.setFrame(canvas(NSRect(origin: Mascot.origin(at, size, area), size: size)), display: false)
         } else if let vf = NSScreen.screens.first?.visibleFrame {
             (area, dock) = (vf, nil)
-            win.setFrameOrigin(NSPoint(x: vf.maxX - size.width - 16, y: vf.minY + 16))
+            win.setFrame(canvas(NSRect(origin: NSPoint(x: vf.maxX - size.width - 16, y: vf.minY + 16), size: size)), display: false)
         }
         slide(dock != nil && !held && !hovering, animate: false)
         cover()

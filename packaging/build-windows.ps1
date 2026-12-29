@@ -69,6 +69,7 @@ foreach ($state in $source.states.PSObject.Properties) {
   if ($ms.Count -lt 1 -or $ms.Count -gt 240 -or ($ms | Where-Object { $_ -lt 20 }) -or $w -lt 1 -or $w -gt 512 -or $h -lt 1 -or $h -gt 512) { throw "$($state.Name)：帧时长或画布读不对" }
   Copy-Item $webp $skin
   $states[$state.Name] = [ordered]@{ file = $state.Value.file; count = $ms.Count; ms = $ms; width = $w; height = $h }
+  if ($state.Value.pose) { $states[$state.Name].pose = $state.Value.pose }
 }
 [ordered]@{ format = $source.format; name = $source.name; author = $source.author; license = $source.license; scale = $source.scale; states = $states } |
   ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8NoBOM (Join-Path $skin 'skin.json')
