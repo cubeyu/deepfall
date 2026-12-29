@@ -4,6 +4,16 @@
 
 What changed for people using Deepfall, newest first. The date under each heading is the release date (UTC), and the link next to it is that release's page with its installers. Versions before 0.14.0 are on the [releases page](https://github.com/kingcharleslzy-ai/deepfall/releases).
 
+## What's new in 0.28.0
+
+<sub>2026-12-29 · [v0.28.0](https://github.com/kingcharleslzy-ai/deepfall/releases/tag/v0.28.0)</sub>
+
+- **Guide mode comes to Windows.** Right-click Bluebell or the tray icon and choose “Guide mode, just this once”. Deepfall points, you click.
+- **Save one task at a time.** After a task ends, click “Didn't work” to save its steps and screenshots on your computer. Nothing in the report is sent automatically. Check screenshots for private information before sharing.
+- **New prompts are available through the arrow keys while the panel is running.** In the default data folder, temporary screenshots and oversized tool results are cleared when the conversation ends, after ten idle minutes or at the next launch. Older text caches, old system temporary files, previous Windows input history and files in custom data folders are left in place.
+- **On Mac, Deepfall skips local text recognition on screenshots.** It can still read text from window controls.
+- **Enter an invite code during setup.** Official builds show the option regardless of your system region. You can skip it and choose Trial under Settings › Model later. The service determines trial availability.
+
 ## What's new in 0.27.0
 
 <sub>2026-12-29 · [v0.27.0](https://github.com/kingcharleslzy-ai/deepfall/releases/tag/v0.27.0)</sub>
