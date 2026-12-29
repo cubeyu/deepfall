@@ -597,7 +597,15 @@ namespace Deepfall
                 case "state":
                     var back = State.Count == 0;   // the first after a start
                     State = m; hostUp = true; Prep = null;
-                    if (Wanted is string want)
+                    if (Wanted == "deepseek:key")
+                    {
+                        if ((bool?)m["credentials"] == true)
+                        {
+                            Wanted = null;
+                            host.Send(new { action = "quick", text = "deepseek:key" });
+                        }
+                    }
+                    else if (Wanted is string want)
                     {
                         var matched = want == Vendor && (want != "trial" || TrialModel == ((string?)m["trialModel"] ?? Sol));
                         if (OneMaker || matched || (string?)m["refused"] == want || answered && !back)

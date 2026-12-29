@@ -132,6 +132,12 @@ final class Setup: ObservableObject {
     private var told: String?
     private func tell() {
         guard let wanted else { return }
+        if wanted.hasPrefix("deepseek:") {
+            guard told != wanted, host["credentials"] as? Bool == true else { return }
+            self.wanted = nil
+            emit("quick", wanted)
+            return
+        }
         // Not taken by a host that has its key: asked for once more by the user, not at the next start. A new key still waits for that.
         let refused = host["refused"] as? String == wanted && ready(wanted) && !Setup.vendors.contains { $0.maker == wanted && fresh.contains($0.id) }
         let matched = vendor == wanted && (wanted != "trial" || trialModel == (host["trialModel"] as? String ?? Setup.sol))
@@ -155,7 +161,7 @@ final class Setup: ObservableObject {
     }
     // The vendor on show, and Kimi's side of it. Empty: the host could not read which was picked, so none is shown as picked.
     @Published var abroad = false
-    var maker: String { older ? "deepseek" : wanted ?? vendor ?? (host["trial"] is [String: Any] ? "trial" : "deepseek") }
+    var maker: String { older || wanted?.hasPrefix("deepseek:") == true ? "deepseek" : wanted ?? vendor ?? (host["trial"] is [String: Any] ? "trial" : "deepseek") }
     var shown: Vendor { Setup.vendors.first { $0.id == (maker == "kimi" && abroad ? "kimi-intl" : maker) } ?? Setup.vendors[0] }
     // The DeepSeek key counts only while it is in the keychain: the preference outlives a deleted one.
     func connected(_ maker: String) -> Bool { maker == "deepseek" && account == "daily" || Setup.vendors.contains { $0.maker == maker && saved.contains($0.id) } }
@@ -204,7 +210,7 @@ final class Setup: ObservableObject {
         saved = Set(Setup.vendors.filter { Setup.run("/usr/bin/security", ["find-generic-password", "-s", $0.item]) == 0 }.map(\.id))
         abroad = saved.contains("kimi-intl")
         startedAbroad = abroad
-        if account == nil, saved.contains("deepseek") { account = "key" }
+        if account == nil, saved.contains("deepseek") { account = "key"; moved = false }
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             self?.refresh()
         }
@@ -316,10 +322,21 @@ final class Setup: ObservableObject {
         restarting()
         var env = ProcessInfo.processInfo.environment.merging(Setup.agent) { $1 }
         env["DEEPFALL_NODE_DIR"] = node ?? Setup.agent["DEEPFALL_NODE_DIR"]
-        if !keepAccount { env["DEEPFALL_KEYCHAIN_SERVICE"] = account == "key" ? Setup.service : nil }
+        let previous = wanted
+        if !keepAccount {
+            env["DEEPFALL_KEYCHAIN_SERVICE"] = account == "key" ? Setup.service : nil
+            // Only the replacement host can check the new source. Carry it in the existing pending pick.
+            if moved, maker == "deepseek", let account {
+                told = "deepseek:" + account
+                wanted = told
+            }
+        }
         DispatchQueue.global(qos: .userInitiated).async {
             let ok = Setup.run(Setup.tool, ["install"], env: env) == 0
-            DispatchQueue.main.async { done(ok) }
+            DispatchQueue.main.async {
+                if !ok, self.wanted?.hasPrefix("deepseek:") == true { self.wanted = previous; self.told = nil }
+                done(ok)
+            }
         }
     }
 

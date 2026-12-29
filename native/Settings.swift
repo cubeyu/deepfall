@@ -73,7 +73,7 @@ final class Settings: NSObject, ObservableObject, NSWindowDelegate {
         setup.watch(false)
         removeAll = false
         // A company only looked at, with no key: the next opening shows the one in use.
-        if let maker = setup.wanted, !setup.ready(maker), !setup.connected(maker) { setup.wanted = nil }
+        if let maker = setup.wanted, !maker.hasPrefix("deepseek:"), !setup.ready(maker), !setup.connected(maker) { setup.wanted = nil }
         (draft, actNote, memoText, memoNote) = (Act(run: true), "", nil, "")
         app.render()
     }
@@ -113,7 +113,7 @@ final class Settings: NSObject, ObservableObject, NSWindowDelegate {
     }
 
     var source: String {
-        if host["keychain"] as? Bool == true { return tr("专用 API Key（已存钥匙串）") }
+        if host["keychain"] as? Bool == true, host["provider"] as? String == "deepseek-official" { return tr("专用 API Key（已存钥匙串）") }
         switch host["provider"] as? String {
         case "deepseek-account": return tr("日常 DSH 登录")
         case "deepseek-official": return tr("日常 DSH 登录（其中的 API Key）")
