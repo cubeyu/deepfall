@@ -399,7 +399,7 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
     return { phase: 'off', detail: tr(current ? '另一边正在用电脑，等它做完。' : '尚未开启') }
   }
 
-  // Stop and pause both drain through stopping → paused. Only a pause keeps the task.
+  // A new line may overtake Stop, or a late pause follow it. Keep Stop until the next task.
   const continues = (agent: Agent) => current?.agent === agent && !current.stopped &&
     ['active', 'stopping', 'paused'].includes(current.view.phase)
 
@@ -525,10 +525,8 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
     checkReady(s.agent)
     s.asked = at
     delete s.deadline
-    if (s.stopped) {
-      delete s.stopped
-      show(s, 'ready', tr('已停稳，准备重新查看目标。'))
-    }
+    delete s.stopped
+    if (s.view.phase !== 'ready') show(s, 'ready', tr('已停稳，准备重新查看目标。'))
     const message = createUserMessage({source: {kind: 'user'}, content: [{ type: 'text', text }]})
     s.sent = { id: message.id, text }
     s.agent.followup(message)
@@ -593,6 +591,10 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
     if (action === 'disable') {
       if (s.returned) unsent(s.returned)
       forget(s)
+    } else if (action === 'stop') {
+      // Only this still-current Stop may end a pause, after its wake is accounted for.
+      if (agent.status === 'idle' && !queued(agent) && !s.sent && !s.next && !s.yieldId && !s.continuation)
+        show(s, 'ready', tr('随时开始'))
     } else if (action === 'redirect') {
       if (!continues(agent)) return submit(s, request, at)
       checkReady(agent)
