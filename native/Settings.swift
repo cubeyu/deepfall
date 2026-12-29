@@ -288,7 +288,8 @@ final class Settings: NSObject, ObservableObject, NSWindowDelegate {
     // The command installer can add a second copy of the same build. Only accept
     // this user's standard installations, signed like the running application.
     static func ownedApp(_ url: URL) -> Bool {
-        let flags = SecCSFlags()
+        // A universal ad-hoc signature has a separate hash for each architecture.
+        let flags = SecCSFlags(), whole = SecCSFlags(rawValue: kSecCSUseAllArchitectures)
         var running: SecCode?, source: SecStaticCode?, requirement: SecRequirement?, candidate: SecStaticCode?
         guard url.resolvingSymlinksInPath().path == url.path,
               let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
@@ -296,8 +297,9 @@ final class Settings: NSObject, ObservableObject, NSWindowDelegate {
               let app = Bundle(url: url), app.bundleIdentifier == "app.deepfall.panel",
               Setup.build(app.infoDictionary) == Setup.ownBuild, Setup.ownBuild > 0,
               SecCodeCopySelf(flags, &running) == errSecSuccess, let running,
-              SecCodeCopyStaticCode(running, flags, &source) == errSecSuccess, let source,
+              SecCodeCopyStaticCode(running, whole, &source) == errSecSuccess, let source,
               SecCodeCopyDesignatedRequirement(source, flags, &requirement) == errSecSuccess, let requirement,
+              SecCodeCheckValidity(running, flags, requirement) == errSecSuccess,
               SecStaticCodeCreateWithPath(url as CFURL, flags, &candidate) == errSecSuccess, let candidate else { return false }
         let strict = SecCSFlags(rawValue: kSecCSStrictValidate | kSecCSCheckAllArchitectures)
         return SecStaticCodeCheckValidity(candidate, strict, requirement) == errSecSuccess
