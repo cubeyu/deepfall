@@ -3,6 +3,8 @@
 // profile, a plugged or unplugged mic) rebuilds the capture after it settles; no audio for 3 s rebuilds once,
 // and 3 more silent seconds after that (a receiver whose headset is off sends only zeros) end listening with a hint.
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.Threading;
 using NAudio.CoreAudioApi;
 using NAudio.CoreAudioApi.Interfaces;
@@ -16,6 +18,11 @@ namespace Deepfall
         readonly SynchronizationContext ui;
         readonly MMDeviceEnumerator devices = new MMDeviceEnumerator();
         public readonly Segmenter Gate = new Segmenter();
+        readonly List<short>? whole;
+        public bool Draft => whole != null;
+        long end = long.MaxValue;
+        public event Action<byte[]>? Utterance;
+        public event Action? TooLong;
         WasapiCapture? capture;
         BufferedWaveProvider? buffer;
         ISampleProvider? resampled;
@@ -27,7 +34,12 @@ namespace Deepfall
         public event Action? Lost;
         public event Action? Silent;
 
-        public Voice(SynchronizationContext ui) { this.ui = ui; }
+        public Voice(SynchronizationContext ui, bool draft)
+        {
+            this.ui = ui;
+            if (draft) whole = new List<short>();
+            else Gate.Utterance += audio => Utterance?.Invoke(audio);
+        }
         public static bool HasMicrophone() { using var d = new MMDeviceEnumerator(); return d.HasDefaultAudioEndpoint(DataFlow.Capture, Role.Communications); }
 
         public void Start()
@@ -49,6 +61,7 @@ namespace Deepfall
             c.DataAvailable += (_, e) =>
             {
                 if (capture != c) return;
+                var arrived = Stopwatch.GetTimestamp();
                 buffer.AddSamples(e.Buffer, 0, e.BytesRecorded);
                 int n;
                 while ((n = resampled.Read(floats, 0, floats.Length)) > 0)
@@ -56,7 +69,24 @@ namespace Deepfall
                     var pcm = new short[n];
                     var real = false;
                     for (var i = 0; i < n; i++) { pcm[i] = (short)Math.Max(-32768, Math.Min(32767, floats[i] * 32767)); real |= pcm[i] != 0; }
-                    ui.Post(_ => { if (capture != c) return; if (!Ready && real) { Ready = true; rebuilt = false; Changed?.Invoke(); } Gate.Feed(pcm); }, null);
+                    ui.Post(_ => {
+                        if (capture != c) return;
+                        if (!Ready && real) { Ready = true; rebuilt = false; Changed?.Invoke(); }
+                        if (whole == null) { Gate.Feed(pcm); return; }
+                        if (!Ready) return;
+                        whole.AddRange(pcm);
+                        if (whole.Count > Segmenter.Limit) { TooLong?.Invoke(); return; }
+                        // A delayed WASAPI packet can span several reads. Drain its last part too.
+                        if (arrived < end || pcm.Length == floats.Length) return;
+                        Stop();
+                        // Reject silence and isolated clicks without cutting quiet words.
+                        int sound = 0;
+                        foreach (var sample in whole) if (sample > 16 || sample < -16) sound++;
+                        var audio = new byte[sound >= 1600 ? whole.Count * 2 : 0];
+                        if (audio.Length > 0) Buffer.BlockCopy(whole.ToArray(), 0, audio, 0, audio.Length);
+                        whole.Clear();
+                        Utterance?.Invoke(audio);
+                    }, null);
                 }
             };
             c.RecordingStopped += (_, e) => { if (capture == c && active) ui.Post(__ => Rebuild(e.Exception == null ? 200 : 500), null); };
@@ -73,12 +103,25 @@ namespace Deepfall
             Changed?.Invoke();
         }
 
+        // Include the packet containing mouse-up and the resampler's tail. A stalled mic
+        // must not send just the first half of the sentence.
+        public void FinishDraft()
+        {
+            if (!Ready) { Utterance?.Invoke(Array.Empty<byte>()); return; }
+            end = Stopwatch.GetTimestamp() + Stopwatch.Frequency * 60 / 1000;
+            watch?.Dispose();
+            watch = new Timer(_ => ui.Post(__ => { if (active) Lost?.Invoke(); }, null), null, 1000, Timeout.Infinite);
+        }
+
         void Rebuild(int delay)
         {
+            if (!active) return;
+            if (whole?.Count > 0) { Lost?.Invoke(); return; }
             retry?.Dispose();
             retry = new Timer(_ => ui.Post(__ =>
             {
                 if (!active) return;
+                if (whole?.Count > 0) { Lost?.Invoke(); return; }
                 Halt();
                 try { Run(); failures = 0; }
                 catch { if (++failures < 3) Rebuild(500); else { Stop(); Lost?.Invoke(); } }
@@ -96,6 +139,7 @@ namespace Deepfall
 
         public void Stop()
         {
+            if (!active) return;
             active = false;
             retry?.Dispose();
             watch?.Dispose();
