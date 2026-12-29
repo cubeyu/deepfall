@@ -1392,6 +1392,62 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         render()
         if traceOn { log.scrollToEndOfDocument(nil) }
     }
+    // Only a direct send or final continuous transcript reaches divert. The menu uses the very same IDs.
+    var choices: [[String: Any]] { settings.host["choices"] as? [[String: Any]] ?? [] }
+    static let sizes = [
+        ("pet.", "桌宠大小", [("small", "小"), ("standard", "标准"), ("large", "大")]),
+        ("bar.", "悬浮条大小", [("compact", "紧凑"), ("standard", "标准"), ("large", "宽大")])]
+    func choiceNotice(_ line: String) {
+        // With a draft the placeholder is invisible. Use the existing full-text area without editing the draft.
+        if !input.string.isEmpty || showReply && error { expanded = line }
+        say(line)
+    }
+    func chooseQuick(_ key: String) {
+        for (prefix, title, sizes) in Self.sizes where key.hasPrefix(prefix) {
+            let pet = prefix == "pet.", current = pet ? petSize : barSize
+            let pick = String(key.dropFirst(prefix.count))
+            guard let i = sizes.firstIndex(where: { $0.0 == current }) else { return }
+            let next = pick == "+" ? min(2, i + 1) : pick == "-" ? max(0, i - 1) : sizes.firstIndex(where: { $0.0 == pick })
+            guard let next else { return }
+            let (size, name) = sizes[next]
+            if current != size { if pet { petSize = size } else { barSize = size } }
+            return choiceNotice(tr(title) + " · " + tr(name))
+        }
+        guard !working, !submitted else { return choiceNotice(tr("请先等当前任务结束或停稳，再切换模型。")) }
+        let setup = onboarding.setup
+        guard setup.wanted == nil, setup.fresh.isEmpty, settings.restarting == nil,
+              !setup.checks.values.contains(.checking) else { return choiceNotice(tr("请先在设置里完成模型连接。")) }
+        cancelVoice()
+        say(tr("正在核对模型…"))
+        emit("quick", text: key)
+    }
+    @objc func pickQuick(_ item: NSMenuItem) {
+        if let key = item.representedObject as? String { chooseQuick(key) }
+    }
+    func choiceMenu() -> NSMenu {
+        let menu = NSMenu()
+        func option(_ list: NSMenu, _ label: String, _ key: String, _ checked: Bool) {
+            let row = list.addItem(withTitle: label, action: #selector(pickQuick(_:)), keyEquivalent: "")
+            row.target = self
+            row.representedObject = key
+            row.state = checked ? .on : .off
+        }
+        for row in choices {
+            if let label = row["label"] as? String, let key = row["key"] as? String { option(menu, label, key, row["checked"] as? Bool == true) }
+        }
+        if menu.items.isEmpty {
+            let row = menu.addItem(withTitle: tr("连接模型…"), action: #selector(choose(_:)), keyEquivalent: "")
+            row.target = self
+            row.representedObject = "account"
+        }
+        menu.addItem(.separator())
+        for (prefix, title, sizes) in Self.sizes {
+            let list = NSMenu()
+            for (key, name) in sizes { option(list, tr(name), prefix + key, key == (prefix == "pet." ? petSize : barSize)) }
+            menu.addItem(withTitle: tr(title), action: nil, keyEquivalent: "").submenu = list
+        }
+        return menu
+    }
     @objc func menu(_ sender: NSButton) { trayMenu().popUp(positioning: nil, at: NSPoint(x: 0, y: sender.isFlipped ? sender.bounds.height + 5 : -5), in: sender) }
     // The same menu from the tray and from a right click on the pet: only what is used in the moment; every
     // setting, the permissions, updates and the look's details are in the settings window.
@@ -1430,6 +1486,7 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         #endif
         menu.addItem(.separator())
         menu.addItem(withTitle: look == "capsule" ? tr("开启桌面宠物蓝铃") : tr("切换回极简胶囊"), action: #selector(toggleLook), keyEquivalent: "").target = self
+        menu.addItem(withTitle: tr("模型与大小"), action: nil, keyEquivalent: "").submenu = choiceMenu()
         item(tr("设置…"), "settings").keyEquivalent = ","
         menu.addItem(.separator())
         _ = item(tr("重启后台"), "restart")
@@ -1482,6 +1539,16 @@ final class Deepfall: NSObject, NSApplicationDelegate {
     // Before the box clears or history keeps it: a stop, one action's exact name, (idle, one line) "记住…" or "remember …", or as before.
     func divert(_ text: String, voice: Bool = false, send: @escaping () -> Void) -> Bool {
         if Quick.stopping(text) { return false }
+        let command = text.trimmingCharacters(in: .whitespaces)
+        if command.utf8.count <= 256, !command.contains(where: { $0.isNewline }),
+           let row = choices.first(where: { row in
+               guard let pattern = row["pattern"] as? String else { return false }
+               return command.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
+           }), let key = row["key"] as? String {
+            if !voice { input.walk = nil; clearBox(true) }
+            chooseQuick(key)
+            return true
+        }
         let name = Quick.norm(text), hits = actions.filter { $0.run && Quick.norm($0.name) == name }
         if hits.count == 1, let a = hits.first {
             if voice && !queue.isEmpty { card = Slip(tr("要执行「{动作}」吗", ["动作": a.name]), [(tr("执行"), { self.run(a) }), (tr("取消"), {})]) } else { run(a) }
@@ -1576,6 +1643,7 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         guard let action = sender.representedObject as? String else { return }
         switch action {
         case "teach": teach.toggle(); teachAt = ProcessInfo.processInfo.systemUptime; guide.clear(); emit("shown"); say(teach ? tr("只教我：我只圈出来不动手，你自己点") : tr("回到替你操作"))
+        case "account": settings.show(.account)
         case "settings": openSettings()
         case "toggle": if hidden { edit() } else { collapse() }
         case "stop": stopNow()
@@ -1638,6 +1706,7 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         if data["stopped"] as? Bool == true || type == "done" || (type == "reply" || type == "error") && !text.isEmpty { submitted = false }
         else if type == "status" { submitted = data["next"] as? Bool == true || (submitted && data["phase"] as? String != "active") }
         switch type {
+        case "quick": choiceNotice(text); return
         case "mouse": mouse = data["on"] as? Bool; return
         case "borrow": borrow(phase == "active" && data["on"] as? Bool == true, typing: data["typing"] as? Bool == true)
         case "record":

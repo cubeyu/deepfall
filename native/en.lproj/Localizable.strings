@@ -8,6 +8,11 @@
 "新答" = "Reply";
 "收起" = "Less";
 "查看回复" = "View reply";
+"模型与大小" = "Model and size";
+"连接模型…" = "Connect a model…";
+"正在核对模型…" = "Checking model…";
+"请先在设置里完成模型连接。" = "Finish connecting your model in Settings first.";
+"请先等当前任务结束或停稳，再切换模型。" = "Finish or stop the current task before switching models.";
 "准备中…" = "Getting ready…";
 "正在听" = "Listening";
 "在听你说…" = "I'm listening…";
