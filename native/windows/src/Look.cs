@@ -112,6 +112,9 @@ namespace Deepfall
                 CornerRadius = new CornerRadius(16), BorderThickness = new Thickness(0), Focusable = false, Margin = new Thickness(2, 0, 0, 0),
                 HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center };
             b.SetResourceReference(Control.ForegroundProperty, Dim);
+            // The icon has no text. Keep its UI Automation name in step with the localized tip.
+            b.SetBinding(System.Windows.Automation.AutomationProperties.NameProperty,
+                new System.Windows.Data.Binding(nameof(b.ToolTip)) { Source = b });
             b.Click += (_, __) => click();
             return b;
         }
