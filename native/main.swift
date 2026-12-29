@@ -1390,7 +1390,7 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         front?.activate(options: [])
         render()
         context()
-        emit("submit", text: text)
+        emit("submit", text: text, id: "prompt")
     }
 
     @objc func edit() {
@@ -1787,9 +1787,9 @@ final class Deepfall: NSObject, NSApplicationDelegate {
                 if text.isEmpty {
                     // At least 0.8 s of speech came back empty: say so; a cough or a click stays quiet.
                     if pendingBytes >= 25600 { say(tr("没听清，再说一次"), seconds: 3) } else { render() }
-                } else if !divert(text, voice: true, send: { self.context(); self.emit("submit", text: text) }) {
+                } else if !divert(text, voice: true, send: { self.context(); self.emit("submit", text: text, id: "voice") }) {
                     context()
-                    emit("submit", text: text)
+                    emit("submit", text: text, id: "voice")
                     say(tr("已听清：{文字}", ["文字": text]))
                     heard = told
                 }

@@ -507,6 +507,9 @@ export function apply(ctx: Context) {
     const label = sourceName(target, route)
     return say(tr(same ? '已在用 {模型}' : '下一句用 {模型}，开启新对话', { 模型:label }), true)
   }
+  // One not-yet-submitted instruction owns the balance wait. It can receive edits, never another wake.
+  type Draft = { revision: number, text: string, mode?: string, id?: string, n?: number, only?: boolean, review?: boolean }
+  let checking: Draft | undefined
   const onPanel = async ({ action, text, id, only, mode, n }: { action: string, text?: string, id?: string, only?: boolean, mode?: string, n?: number }) => {
     let changed = true
     while (changing || closing) {
@@ -514,6 +517,7 @@ export function apply(ctx: Context) {
       else await closing
     }
     if (action === 'quick') {
+      if (checking?.revision === epoch) checking.review = true
       // Only the native panel sends a menu ID. Never infer a setting from a task, tool result or saved action.
       const taken = quick(text ?? '').catch(() => {
         panel.send({ type:'quick', text:tr('未能确认模型，请在设置里查看。') })
@@ -537,6 +541,7 @@ export function apply(ctx: Context) {
     // The input box opened: open and warm the private session while the user
     // types, with no model request; a submit then awaits the same opening.
     if (action === 'shown') {
+      if (checking?.revision === epoch) return // prewarming must not end a pending instruction
       if (opening) await opening.catch(() => undefined)
       const view = session && controller.status(session.agent)
       if (stale() || changesMode(mode) && (view?.phase === 'ready' || view?.phase === 'paused' && !view.yieldId)) { lastDoneAt = 0; await end().catch(() => undefined) }
@@ -729,6 +734,13 @@ export function apply(ctx: Context) {
     const stop = action === 'stop' || action === 'pause' || (action === 'submit' && stopping(text))
     if (action === 'submit' && !text?.trim()) return
     if (action === 'submit' && !stop && (!changed || restarting)) return panel.send({ type:'unsent', text })
+    if (action === 'submit' && !stop && checking?.revision === epoch) {
+      checking.text += '\n' + text
+      checking.n = n
+      // One-tap actions, a different input source or mode: return both lines for review.
+      if (only || checking.only || id !== checking.id || id === 'prompt' || mode !== checking.mode) checking.review = true
+      return
+    }
     const revision = ++epoch
     // Nothing to stop: the panel's sent line is answered with the idle state.
     const stopped = () => panel.send({type:'status', phase:'off', detail:tr('随时开始'), stopped:true})
@@ -743,15 +755,19 @@ export function apply(ctx: Context) {
       if (revision !== epoch) return late()
       const other = changesMode(mode), view = session && controller.status(session.agent)
       if (other && !(view?.phase === 'ready' || view?.phase === 'paused' && !view.yieldId)) return panel.send({ type:'error', text:tr('上一件还没停稳，这句没发出去。等它停下再发。') })
-      const none = await over(other)
+      const draft: Draft = { revision, text:text!, mode, id, n, only }
+      const none = await over(other, draft)
+      if (checking === draft) checking = undefined
+      text = draft.text
       if (revision !== epoch) return late()
-      if (none) { panel.send({ type:'error', text:none }); return panel.send({ type:'unsent', text }) }
+      if (none) panel.send({ type:'error', text:none })
+      if (none || draft.review) return panel.send({ type:'unsent', text })
       if (stale() || other) {
         lastDoneAt = 0
         await end(revision)
         if (revision !== epoch) return late()
       }
-      asked = n
+      asked = draft.n
     }
     if (action === 'submit' || stop) panel.send({type:'reply',text:''})
     // An error right after this line means the model was never reached; see send in panel.ts.
@@ -822,11 +838,15 @@ export function apply(ctx: Context) {
   // The other of 只教我 and doing it takes a session of its own.
   const changesMode = (mode?: string) => !!session && teach !== (mode === 'teach')
   // Nothing new begins once the day's time is used up, until the relay's own midnight. What is under way is finished.
-  const over = async (anew: boolean) => {
+  const over = async (anew: boolean, draft?: Draft) => {
     if (!anew && session && controller.continues(session.agent)) return
     if ((session ? vendor : await inUse())?.id !== 'trial') return
     if (session && controller.status(session.agent).phase === 'stopping') await controller.settled(session.agent)
-    const info = typeof left === 'object' && left.resets * 1000 > Date.now() ? left : await readTrial()
+    let info = left
+    if (typeof info !== 'object' || !(info.resets * 1000 > Date.now())) {
+      if (draft?.revision === epoch) checking = draft
+      info = await readTrial()
+    }
     const fault = trialFailure(info)
     if (fault) return complaint(trial!, { fault })
   }
