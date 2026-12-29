@@ -72,6 +72,17 @@ namespace Deepfall
             foreach (var path in Directory.GetFileSystemEntries(parent))
                 if (Regex.IsMatch(Path.GetFileName(path), pattern)) yield return path;
         }
+        // Match only DSH-generated leaves. Neither attachments nor session directories are disposable.
+        const string Uuid = @"[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}";
+        static void Prune(string parent, params string[] levels)
+        {
+            foreach (var path in Matching(parent, "^" + levels[0] + "$"))
+            {
+                if (levels.Length > 1) Prune(path, levels.Skip(1).ToArray());
+                else if (File.Exists(path)) Remove(path);
+            }
+            Empty(parent);
+        }
         static void Reports(string folder)
         {
             foreach (var path in Matching(folder, @"^\d{4}-\d\d-\d\dT\d\d-\d\d-\d\dZ-[a-zA-Z0-9]{6}$"))
@@ -79,13 +90,31 @@ namespace Deepfall
                 Check(path);
                 var raw = Path.Combine(path, "原始记录.jsonl");
                 var log = Path.Combine(path, "过程.md");
-                if (!File.Exists(raw) || !File.Exists(log)) continue;
+                Check(raw);
+                Check(log);
+                bool original = File.Exists(raw) && Regex.IsMatch(File.ReadLines(raw).FirstOrDefault() ?? "",
+                    "^\\{\"type\":\"session\",\"version\":[0-9]+,\"id\":\"deepfall-" + Uuid + "\"");
+                bool markdown = File.Exists(log) && (File.ReadLines(log).ElementAtOrDefault(2) ?? "").StartsWith("Deepfall ");
+                if (!original && !markdown) continue;
                 var images = Path.Combine(path, "截图");
                 foreach (var image in Matching(images, @"^screen-[0-9]+\.(png|jpg|webp|gif)$"))
-                    if (File.Exists(image)) Remove(image);
+                {
+                    Check(image);
+                    if (!File.Exists(image)) continue;
+                    var link = "](截图/" + Path.GetFileName(image) + ")";
+                    if (original)
+                    {
+                        using var sha = System.Security.Cryptography.SHA256.Create();
+                        using var file = File.OpenRead(image);
+                        var hash = BitConverter.ToString(sha.ComputeHash(file)).Replace("-", "").ToLowerInvariant();
+                        if (!File.ReadLines(raw).Any(line => line.Contains("\"attachmentId\":\"sha256:" + hash + "\""))) continue;
+                    }
+                    else if (!File.ReadLines(log).Any(line => line.Contains(link))) continue;
+                    Remove(image);
+                }
                 Empty(images);
-                Remove(raw);
-                Remove(log);
+                if (original) Remove(raw);
+                if (markdown) Remove(log);
                 Empty(path);
             }
             Empty(folder);
@@ -103,8 +132,13 @@ namespace Deepfall
                 if (File.Exists(wav)) Remove(wav);
             var skins = Path.Combine(data, "skins");
             foreach (var skin in Matching(skins, @"^(\.staging-)?[a-f0-9]{32}$")) Remove(skin);
-            foreach (var spill in Matching(home, @"^deepfall-spill-[0-9]+-[a-f0-9-]{36}$")) Remove(spill);
-            foreach (var name in new[] { "logs", "sessions", "cache", "storage", "storages", "attachments", ".credentials.yaml" })
+            foreach (var spill in Matching(home, @"^deepfall-spill-[1-9]\d{0,9}-" + Uuid + "$"))
+                Prune(spill, "session-[a-f0-9]{12}", @"[a-f0-9]{12}-[\w.~-]+\.txt");
+            Prune(Path.Combine(home, "sessions"), @"\.segments", @"sessions\.sqlite(-wal|-shm|-journal)?");
+            Prune(Path.Combine(home, "attachments"), "v1", "objects", "[a-f0-9]{2}", "[a-f0-9]{64}");
+            Prune(Path.Combine(home, "attachments"), "v1", "tmp", Uuid);
+            Prune(Path.Combine(home, "cache"), "attachments", "request-images", "[a-f0-9]{2}", @"[a-f0-9]{64}(\." + Uuid + @"\.tmp)?");
+            foreach (var name in new[] { "logs", "storage", "storages", ".credentials.yaml" })
                 Remove(Path.Combine(home, name));
             Remove(Path.Combine(profiles, "deepfall"));
             Remove(Path.Combine(data, "panel.json"));
