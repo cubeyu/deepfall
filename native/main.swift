@@ -375,6 +375,7 @@ final class Deepfall: NSObject, NSApplicationDelegate {
     let title = NSButton(), closeButton = CloseButton(), stop = NSButton()
     let send = NSButton(), mic = NSButton()
     let expand = NSButton(), resumeTask = NSButton()
+    static var idlePrompt: String { tr("想让我帮你做什么？") }
     var preview = ""
     var expanded: String? {
         didSet { panel.reading = expanded != nil }
@@ -1894,7 +1895,7 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         }
         let speechLine = pending != nil ? tr("识别中") : voice.map { !$0.watch.ready ? tr("准备中…") : $0.gate.speaking ? tr("在听你说…") : tr("正在听") }
         let progress = phase == "active" ? (!beat.isEmpty ? beat : detail.isEmpty ? tr("在忙") : detail) : detail
-        let idle = teach ? tr("只教我：想学哪一步？我圈出来你自己点") : tr("想让我帮你做什么？")
+        let idle = teach ? tr("只教我：想学哪一步？我圈出来你自己点") : Self.idlePrompt
         let message: String
         if showReply && error && yieldId == nil && !borrowing { message = reply }
         else if !aside.isEmpty { message = aside }
@@ -1915,7 +1916,7 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         let inputWidth = right - 4
         let snippet = line + (line == message ? "" : "…")
         let readingThis = expanded == message
-        let display = readingThis ? tr("想让我帮你做什么？") : snippet
+        let display = readingThis ? Self.idlePrompt : snippet
         let maxHeight: CGFloat = 104
         let textWidth = width - 40
         let changed = showText && caption.string != text

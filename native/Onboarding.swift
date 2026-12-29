@@ -489,9 +489,8 @@ struct OnboardingView: View {
                     }
                     appearance("capsule", "极简胶囊") {
                         HStack(spacing: 5) {
-                            whale.frame(width: 18)
-                            Text("Deepfall").font(.caption.bold())
-                            Image(systemName: "mic.fill").foregroundStyle(whaleBlue)
+                            Text(Deepfall.idlePrompt).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                            Image(systemName: "mic").foregroundStyle(whaleBlue)
                         }.fixedSize(horizontal: true, vertical: false)
                             .padding(.horizontal, 9).frame(height: 28).background(.regularMaterial, in: Capsule()).shadow(radius: 2)
                     }

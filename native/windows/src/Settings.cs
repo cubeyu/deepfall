@@ -179,19 +179,22 @@ namespace Deepfall
             if (panel.FirstSetup)
             {
                 var capsule = new Border { CornerRadius = new CornerRadius(13), Padding = new Thickness(8, 4, 8, 4),
-                    Child = Row(Look.Whale(12), Look.Use(new TextBlock { Text = " Deepfall ", FontSize = 11 }, TextBlock.ForegroundProperty, Look.Text), Look.Use(Look.Icon(Ui.SymbolRegular.Mic24, 12), Control.ForegroundProperty, Look.Brand)) };
+                    Child = Row(Look.Use(new TextBlock { Text = PanelWindow.IdlePrompt, FontSize = 12, Margin = new Thickness(0, 0, 6, 0) }, TextBlock.ForegroundProperty, Look.Dim),
+                        Look.Use(Look.Icon(Ui.SymbolRegular.Mic24, 13), Control.ForegroundProperty, Look.Dim)) };
                 capsule.SetResourceReference(Border.BackgroundProperty, Look.Card);
                 foreach (var (choice, button) in firstLooks)
                 {
                     var label = (string)button.Content;
                     System.Windows.Automation.AutomationProperties.SetName(button, label);
+                    button.Padding = new Thickness(8, 5, 8, 5);
                     button.Content = Row(choice == "bluebell" ? new Image { Source = new System.Windows.Media.Imaging.BitmapImage(new Uri("pack://application:,,,/Bluebell.png")), Height = 50 } : (UIElement)capsule,
                         new TextBlock { Text = label, Margin = new Thickness(8, 0, 0, 0) });
                     button.Click += (_, __) => { if (choice != panel.Appearance) panel.SetLook(choice); };
                 }
             }
             Page("account", "模型", Ui.SymbolRegular.BrainCircuit24,
-                panel.FirstSetup ? Card(Ui.SymbolRegular.Emoji24, "桌面形象", null, Track(firstLooks)) : null,
+                panel.FirstSetup ? Stack(Subtitle("桌面形象"), new Viewbox { Child = Track(firstLooks),
+                    StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Left }) : null,
                 invite, welcome, prepCard, makerCard, trialCard, thinkingCard, keyCard, customCard, connection);
             var find = Act("查找", Find, true);
             find.Height = 36;

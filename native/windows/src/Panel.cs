@@ -48,6 +48,7 @@ namespace Deepfall
             Margin = new Thickness(0, 8, 0, 0), SelectionBrush = new SolidColorBrush(Look.Accent) };
         readonly StackPanel more = new StackPanel { Margin = new Thickness(4, 0, 10, 14), Visibility = Visibility.Collapsed };
         const double BarWidth = 320;
+        internal static string IdlePrompt => Lang.Of("想让我帮你做什么？");
         readonly Grid shell = new Grid();
         readonly Ui.Button mic, stop, send, resume, expand, unmark;
         readonly Ui.Button[] buttons;
@@ -581,7 +582,7 @@ namespace Deepfall
             var t = (int)(clock.Elapsed.TotalSeconds - (started ?? 0));
             FormattableString time = t < 60 ? $"{t} 秒" : (FormattableString)$"{t / 60} 分 {t % 60:00} 秒";
             var borrowingNow = phase == "active" && (borrowing || borrowHint);
-            var idle = Lang.Of(Teaching ? "想学哪一步？我圈出来你自己点" : "想让我帮你做什么？");
+            var idle = Teaching ? Lang.Of("想学哪一步？我圈出来你自己点") : IdlePrompt;
             preview = borrowingNow ? Lang.Of("借一下你的鼠标，你一动我就停") : aside != null ? Lang.Of(aside)
                 : notice != null ? Lang.T(notice) : HasReply ? answer : busy ? detail : listening != null ? Lang.Of(listening) : idle;
             var warn = notice != null ? warned : HasReply && answerWarn;
