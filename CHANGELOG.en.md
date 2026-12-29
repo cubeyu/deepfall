@@ -4,6 +4,16 @@
 
 What changed for people using Deepfall, newest first. The date under each heading is the release date (UTC), and the link next to it is that release's page with its installers. Versions before 0.14.0 are on the [releases page](https://github.com/kingcharleslzy-ai/deepfall/releases).
 
+## What's new in 0.29.0
+
+<sub>2026-12-29 · [v0.29.0](https://github.com/kingcharleslzy-ai/deepfall/releases/tag/v0.29.0)</sub>
+
+- **Choose Bluebell or the minimal bar during setup.** Type, follow progress and read short replies on one line. Select **More** for long text. Right-click Bluebell or open the menu to switch looks, open Settings or save a “Didn't work” report.
+- **Hold the microphone to draft a message.** With the input empty, hold to speak and release to see the transcript. Edit it before pressing Send. A tap still starts continuous listening and sends each sentence after a pause.
+- **Choose a trial model.** GPT-6.2 Sol is the default. GPT-6.3 Astra uses the same credit and time limits. Usage determines the charge, and Astra uses credit faster. Switch without redeeming another code.
+- **Change course or stop.** A correction continues the task. After Stop, the next instruction starts a new task. If the trial explicitly rejects a request before work begins, the next request omits that instruction and its window preview.
+- **Choose what to remove.** Standard uninstall keeps local data. Uninstall everything also removes the dedicated runtime, Office support, keys, trial credentials, settings and records, including screenshots. Your documents stay. On Windows, clearing local data from a portable copy affects both copies because they share data. It leaves the installed app and its startup setting in place. Delete the portable folder yourself.
+
 ## What's new in 0.28.0
 
 <sub>2026-12-29 · [v0.28.0](https://github.com/kingcharleslzy-ai/deepfall/releases/tag/v0.28.0)</sub>

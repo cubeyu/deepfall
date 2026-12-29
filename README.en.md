@@ -62,7 +62,7 @@ Changed your mind midway? Say “Make it Monterey and keep that photo.” Deepfa
   <sub>Page on screen: <a href="https://en.wikipedia.org/wiki/Half_Dome">Half Dome</a> on Wikipedia, CC BY-SA 4.0. Photo: Thomas Wolf, www.foto-tw.de, <a href="https://creativecommons.org/licenses/by-sa/3.0">CC BY-SA 3.0</a>.</sub>
 </p>
 
-**New in 0.28.0**　Guide mode comes to Windows. Mac skips local text recognition on screenshots. Click “Didn't work” to save the last task and its screenshots locally. Official builds show the invite option during setup. The service determines trial availability. **Updating from a Windows version older than 0.24.0? Save your work first.** The old version closes the apps it opened when it quits. [Full changelog →](CHANGELOG.en.md)
+**New in 0.29.0**　Choose Bluebell or the minimal bar during setup. Hold the microphone to review a draft before sending. Invite trials start with Sol and can switch to Astra. **Updating from a Windows version older than 0.24.0? Save your work first.** The old version closes the apps it opened when it quits. [Full changelog →](CHANGELOG.en.md)
 
 <p align="center">
   <img src="assets/en-bluebell-light.png" width="48%" alt="Light theme: Bluebell, a small blue-haired pet in a maid dress with a fish tail, sits on the desktop under an input bar that reads “What can I do for you?”">
@@ -73,15 +73,15 @@ Changed your mind midway? Say “Make it Monterey and keep that photo.” Deepfa
 
 ## The panel and the menu
 
-There is one slim panel. It opens next to Bluebell, or at the top center of the screen if you use the minimal bar.
+There is one slim panel. It opens next to Bluebell, or at the top center of the screen if you use the minimal bar. The screenshots below show an earlier version. Follow the instructions in the table for the current controls.
 
 | State | What is happening |
 | --- | --- |
-| **Standby** | <img src="assets/en-panel-standby.png" width="340" alt="The panel on standby: whale icon, Deepfall, “Click to type” and a microphone"><br>Click the panel to type, or the microphone to talk. About 1.5 seconds of silence ends the sentence and starts the task. You can keep going, sentence after sentence. |
+| **Standby** | <img src="assets/en-panel-standby.png" width="340" alt="The panel on standby: whale icon, Deepfall, “Click to type” and a microphone"><br>Click the panel to type, or the microphone to talk. About 1.5 seconds of silence ends the sentence and starts the task. With the input empty, hold the microphone to speak. Release to review the transcript, then edit and send it. |
 | **Typing** | <img src="assets/en-panel-typing.png" width="340" alt="Typing “What's a 20% tip on $64?”, with send and microphone buttons on the right"><br>Press Return or the blue arrow to send, <kbd>⇧</kbd> + Return for a new line, <kbd>Esc</kbd> to leave. |
 | **Hide on hover** | <img src="assets/en-panel-hide.png" width="340" alt="With the mouse over the panel, an × appears at the top left"><br>Move the mouse over the panel and an × appears. Click it, or press the shortcut again, to hide the panel and turn the mic off. **The running task is not affected.** |
-| **Short reply** | <img src="assets/en-panel-reply.png" width="340" alt="The answer under the panel: 20% of $64 is $12.80, making the total $76.80"><br>The answer opens below the panel in one sentence. If there is nothing to answer, you just see Done for 2 seconds. |
-| **Menu** | Click the menu bar icon or right-click Bluebell for Show panel / Hide panel, Quick actions, Guide mode (it points, you click), Stop this task, Continue, Update now (when there is a new version), Switch to the minimal bar / Bring back Bluebell, Settings…, Restart background service and Quit Deepfall. Everything else is in Settings. |
+| **Read a reply** | Short replies appear on the same line. Select **More** to expand long text. |
+| **Menu** | Click the menu bar icon or right-click Bluebell for Show panel / Hide panel, Quick actions, Didn’t work (save a report), Guide mode (it points, you click), Stop this task, Continue, Update now (when there is a new version), Switch to the minimal bar / Bring back Bluebell, Settings…, Restart background service and Quit Deepfall. Everything else is in Settings. |
 
 ## More than a wrapper
 
@@ -143,17 +143,17 @@ For 64-bit (x64) PCs with Windows 10 or 11. It installs for the current user onl
 
 1. Open the [latest release page](https://github.com/kingcharleslzy-ai/deepfall/releases/latest) and download **`Deepfall-Setup-win-x64.exe`**. If you would rather not install, get the portable `DeepfallApp-win-Portable.zip`, unzip it and run the `Deepfall.exe` inside.
 2. Double-click it. The installer has no commercial Windows code-signing certificate for now, so the first run may show “Windows protected your PC”: click **More info → Run anyway**.
-3. A Deepfall icon appears in the notification area and Bluebell on the desktop. Press <kbd>Alt</kbd> + <kbd>Space</kbd> or click Bluebell to talk or type. Click the tray icon or right-click Bluebell for the menu.
+3. A Deepfall icon appears in the notification area. Choose Bluebell or the minimal bar during setup. Press <kbd>Alt</kbd> + <kbd>Space</kbd> or click Bluebell to talk or type. Click the tray icon or right-click Bluebell for the menu.
 
 The first time it opens, it downloads about 173 MB, usually in a few minutes: the Node.js runtime and DeepSeek's official background engine, at the versions this release was tested with. The Model page in Settings shows the progress and can cancel it. After a dropped connection, press **Retry** to carry on where it stopped. You can save your key meanwhile.
 
-Both live in `%LOCALAPPDATA%\Deepfall\Runtime`, and the portable build shares them. Upgrading Deepfall downloads nothing again while the engine stays the same; when the engine moves on, the new one is installed first and the old set is then removed by itself. Uninstalling Deepfall leaves that folder; delete it by hand (about 630 MB) if you no longer need it. Uninstalling Deepfall also leaves Office support in place. You can remove it first under Settings › Experience. The portable build never adds itself to startup.
+Both live in `%LOCALAPPDATA%\Deepfall\Runtime`, and the portable build shares them. Upgrading Deepfall downloads nothing again while the engine stays the same; when the engine moves on, the new one is installed first and the old set is then removed by itself. A standard uninstall leaves that folder; delete it by hand (about 630 MB) if you no longer need it. A standard uninstall also leaves Office support in place. You can remove it first under Settings › Experience. The portable build never adds itself to startup.
 
 How it differs from the Mac: there is no office document conversion engine (“Edit Office files in place” still installs automatically in the background, and Deepfall can always work in the windows of your office apps), the command line is PowerShell, and keys are kept in Windows Credential Manager.
 
 ### Got an invite code?
 
-Official packages take an invite code, so you can try GPT 6.2 Sol without a key of your own. Enter it when you first open Deepfall, or later under Settings › Model. The trial comes with a set amount of credit and a daily time limit. During the trial, your screenshots, instructions and voice recordings go through Deepfall's relay on the way to OpenAI. The relay counts usage and doesn't keep any of it. Builds you compile yourself don't have this.
+Official packages take an invite code, so you can try GPT-6.2 Sol without a key of your own. Enter it when you first open Deepfall, or later under Settings › Model. Sol is the default. You can also select GPT-6.3 Astra without redeeming another code. Both models share the same credit and time limits. Credit is deducted by usage, and Astra uses it faster. During the trial, your screenshots, instructions and voice recordings go through Deepfall's relay on the way to OpenAI. The relay counts usage and doesn't keep any of it. Builds you compile yourself don't have this.
 
 <p align="center">
   <img src="assets/en-setup-invite.png" width="48%" alt="Setup, Invite code page: a box for the code, a Start trial button, and a note that the trial goes through Deepfall's relay server on the way to OpenAI">
@@ -229,7 +229,7 @@ On 0.16.x or earlier, upgrade by hand this once. Download the new `.dmg` from th
 <details>
 <summary><strong>Manual install, building from source and other paths</strong></summary>
 
-- **Manual download**　From the [latest release page](https://github.com/kingcharleslzy-ai/deepfall/releases/latest), download `install.sh`, `SHA256SUMS` and `dsh-flash-control-<version>.tgz` into one directory and run `sh install.sh --tgz dsh-flash-control-<version>.tgz` (put the version you downloaded in place of `<version>`, for example `0.28.0`). The script checks the package against `SHA256SUMS` first.
+- **Manual download**　From the [latest release page](https://github.com/kingcharleslzy-ai/deepfall/releases/latest), download `install.sh`, `SHA256SUMS` and `dsh-flash-control-<version>.tgz` into one directory and run `sh install.sh --tgz dsh-flash-control-<version>.tgz` (put the version you downloaded in place of `<version>`, for example `0.29.0`). The script checks the package against `SHA256SUMS` first.
 - **A specific version**　`DEEPFALL_VERSION=x.y.z sh install.sh` installs one release. Without it, the latest release is installed.
 - **Build from source**　You need an Xcode toolchain with a macOS 15.4 or newer SDK. In the source directory run `npm ci && npm run build && npm pack`, which writes `dsh-flash-control-<version>.tgz`, then `sh packaging/install.sh --tgz dsh-flash-control-<version>.tgz`. To build your own `.dmg`, run `sh packaging/build-dmg.sh`.
 - **English messages**　Put `DEEPFALL_LANG=en` in front of `sh` in any of these commands.
@@ -286,11 +286,13 @@ macOS (`launchd`) starts Deepfall's background process at login, through the sig
 | `deepfall status` | Shows whether the background process, the panel and the computer-use helper are running |
 | `deepfall start` / `deepfall stop` | Starts or stops the background process |
 | `deepfall uninstall` | Removes the login item |
-| `deepfall uninstall --all` | Full uninstall: stops the background process, removes the login item, Deepfall's data folder, the office extension and its own keychain item. Your everyday DSH is left alone |
+| `deepfall uninstall --all` | Full uninstall: stops the background process, removes the login item, Deepfall’s dedicated data, Office support and its keychain entries. Your everyday DSH is left alone |
 
 These answer in the language Deepfall is set to; put `DEEPFALL_LANG=en` or `DEEPFALL_LANG=zh` in front to pick the other.
 
-**Uninstall**　The easiest way is Settings › About & uninstall › **Uninstall everything…**: it stops the background process, removes the login item, Deepfall's data, the office extension and its own keychain item, and moves the app to the Trash. From the command line, run `deepfall uninstall --all`, then drag `Deepfall.app` to the Trash.
+**Uninstall**　In Settings › About & uninstall, choose the standard option to keep local data. On Windows, finish in Installed apps. **Uninstall everything** also permanently deletes the dedicated runtime, Office support, keys, trial credentials, settings, memory and records, including screenshots. Your documents and regular DSH installation stay. On Mac, if you use `deepfall uninstall --all`, move the app to the Trash afterward.
+
+**Portable Windows copy**　Choose **Quit and show folder**, then delete the portable folder yourself. To clear data too, choose **Clear local data** first. This removes data shared by the installed and portable copies. The installed app and its startup setting stay in place. The runtime is set up again at the next launch.
 
 **Batch edits to office files**　On Mac and Windows, “Edit Office files in place” installs in the background by default (an additional 40 MB). Your current conversation continues uninterrupted. The tools are ready for your next conversation. You can uninstall it at any time under Settings › Experience. If you uninstall it or cancel installation, it stays off until you click Install. Deepfall then edits a named docx, xlsx or pptx directly in the file in one pass; without it, Deepfall works in the app window. It lives in its own Python environment (`~/.local/share/deepfall/office-venv` on the Mac, `%LOCALAPPDATA%\Deepfall\office-venv` on Windows) and never touches the system Python. Set `DEEPFALL_OFFICE_PYTHON` to use another Python.
 
