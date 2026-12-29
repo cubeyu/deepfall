@@ -348,7 +348,7 @@ public class PetTests
         Assert.Equal("看看我在忙啥", Pet.Glance);
         var repo = Repo();
         Assert.Contains("Item(Pet.Glance, Ui.SymbolRegular.Eye24, panel.Glance)", File.ReadAllText(Path.Combine(repo, "native", "windows", "src", "App.cs")));
-        Assert.Contains("Submit(Pet.GlanceLine, true)", File.ReadAllText(Path.Combine(repo, "native", "windows", "src", "Panel.cs")));
+        Assert.Contains("Submit(Pet.GlanceLine, true, \"prompt\")", File.ReadAllText(Path.Combine(repo, "native", "windows", "src", "Panel.cs")));
         var mac = File.ReadAllText(Path.Combine(repo, "native", "main.swift"));
         Assert.Contains("Act(text: tr(\"" + Pet.GlanceLine + "\")", mac);
         Assert.Contains("look.name = tr(\"" + Pet.Glance + "\")", mac);
