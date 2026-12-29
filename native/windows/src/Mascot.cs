@@ -24,6 +24,7 @@ namespace Deepfall
     {
         public readonly string Dir;
         readonly Skin skin;
+        readonly bool bluebell;
         readonly PetPlace place;
         readonly Func<bool> motion, held;
         // The size chosen in settings (#618): 0.75, 1 or 1.3125 times the skin's own. Its edges, the panel beside it, its head
@@ -33,6 +34,8 @@ namespace Deepfall
         // Hidden at the top edge it hangs upside down, so its face and eyes peek out; at the left edge its peek is mirrored.
         readonly RotateTransform turn = new RotateTransform();
         readonly ScaleTransform flip = new ScaleTransform();
+        readonly MatrixTransform pose = new MatrixTransform();
+        Clip? shown;
         readonly DispatcherTimer timer = new DispatcherTimer(DispatcherPriority.Render), glide = new DispatcherTimer(DispatcherPriority.Render),
             watch = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(0.5) };
         static readonly int self = Process.GetCurrentProcess().Id;
@@ -61,13 +64,18 @@ namespace Deepfall
         public Mascot(string dir, Skin skin, PetPlace place, Func<bool> motion, Func<bool> held, ContextMenu menu, double zoom = 1)
         {
             (Dir, this.skin, this.place, this.motion, this.held, this.zoom) = (dir, skin, place, motion, held, zoom);
+            bluebell = dir == Shelf.Builtin;
             Width = Math.Round(skin.Width * zoom); Height = Math.Round(skin.Height * zoom); ContextMenu = menu;
             WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent; ResizeMode = ResizeMode.NoResize;
             Topmost = true; ShowInTaskbar = false; ShowActivated = false;
             RenderOptions.SetBitmapScalingMode(pic, BitmapScalingMode.HighQuality);
             Words();
             Content = pic;
-            pic.RenderTransform = new TransformGroup { Children = { flip, turn } };
+            var transforms = new TransformGroup();
+            if (bluebell) transforms.Children.Add(pose);
+            transforms.Children.Add(flip);
+            transforms.Children.Add(turn);
+            pic.RenderTransform = transforms;
             // The tray icon's way: the pet takes the foreground for its menu, so Esc or a click anywhere else closes it.
             // A left click still never activates it; when the menu goes with the pet still in front, the window the
             // user had gets the foreground back.
@@ -134,6 +142,7 @@ namespace Deepfall
             {
                 if (value == zoom || closed) return;
                 (zoom, Width, Height) = (value, Math.Round(skin.Width * value), Math.Round(skin.Height * value));
+                LayoutPicture();
                 Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => { if (press == null && !closed) { Place(); Moved?.Invoke(); } }));
             }
         }
@@ -264,9 +273,18 @@ namespace Deepfall
             skin.Clips.Remove(shown);
             Start(act);
         }
+        // Match the Mac: scale around the cell centre, then offset in the 256px artwork before mirroring.
+        // Only the picture changes, never the window, the pointer's grip or the panel anchor.
+        void LayoutPicture()
+        {
+            if (shown == null) return;
+            var (k, x, y) = shown.Pose;
+            pose.Matrix = new Matrix(k, 0, 0, k, Width * x / 256, Height * y / 256);
+        }
         void Show(int i)
         {
             if (atlas == null || clip == null) return;
+            if (bluebell && shown != clip) { shown = clip; LayoutPicture(); }
             pic.Source = Cut(atlas, clip, i);
             if (!running) return;
             var last = i == clip.Count - 1;

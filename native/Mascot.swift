@@ -11,6 +11,7 @@ struct Refusal: Error { let why: String; init(_ why: String) { self.why = why } 
 // top to bottom, with one time for every frame or one per frame.
 struct Clip {
     let url: URL, columns: Int, delays: [Double], cell: CGSize
+    var pose = (scale: 1.0, x: 0.0, y: 0.0)
     var count: Int { delays.count }
 }
 
@@ -29,10 +30,14 @@ struct Skin {
     static func manifest(_ dir: URL) -> [String: Any]? { json(dir.appendingPathComponent("skin.json")) }
 
     // Every named action is checked; a missing or broken one plays idle, and without a readable idle there is no skin.
-    init?(_ dir: URL) {
+    init?(_ dir: URL, bluebell: Bool = false) {
         guard let m = Skin.manifest(dir), let states = m["states"] as? [String: [String: Any]] else { return nil }
         var clips = [String: Clip]()
-        for act in Skin.acts { if let s = states[act], let file = s["file"] as? String { clips[act] = try? Skin.clip(dir, file, s) } }
+        for act in Skin.acts {
+            guard let s = states[act], let file = s["file"] as? String else { continue }
+            clips[act] = try? Skin.clip(dir, file, s)
+            if bluebell, let p = s["pose"] as? [Double], p.count == 3 { clips[act]?.pose = (p[0], p[1], p[2]) }
+        }
         guard let idle = clips["idle"] else { return nil }
         let scale = max(1, min(4, m["scale"] as? Double ?? 2))
         (self.clips, size) = (clips, CGSize(width: round(idle.cell.width / scale), height: round(idle.cell.height / scale)))
@@ -169,6 +174,8 @@ final class Mascot {
     let dir: URL
     let win = PetWindow(contentRect: NSRect(x: 0, y: 0, width: 128, height: 128), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
     private let view = PetView(), pic = CALayer(), reel = Reel()
+    private let bluebell: Bool
+    private var shown: Clip?
     private(set) var skin: Skin?
     var clicked = {}, moved = {}, broken = {}, menu: (NSEvent, NSView) -> Void = { _, _ in }
     private var act = "", base = "idle", cue: String?, cueEnd = 0.0, clip: Clip?, gen = 0, looped = false
@@ -188,8 +195,9 @@ final class Mascot {
     var zoom: CGFloat = 1 { didSet { if zoom != oldValue, skin != nil { fit(); moved() } } }
 
     func name() { view.setAccessibilityLabel(tr("Deepfall 桌宠，点一下输入指令")) }
-    init(_ dir: URL) {
+    init(_ dir: URL, bluebell: Bool = false) {
         self.dir = dir
+        self.bluebell = bluebell
         win.level = .floating
         win.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenNone]
         (win.backgroundColor, win.isOpaque, win.hasShadow) = (.clear, false, false)
@@ -249,7 +257,7 @@ final class Mascot {
             }))
         }
         Reel.queue.async { [weak self, dir] in
-            let skin = Skin(dir)
+            let skin = Skin(dir, bluebell: bluebell)
             DispatchQueue.main.async { self?.attach(skin) }
         }
     }
@@ -266,8 +274,21 @@ final class Mascot {
     private func fit() {
         guard let skin else { return }
         win.setContentSize(NSSize(width: round(skin.size.width * zoom), height: round(skin.size.height * zoom)))
-        pic.frame = view.bounds
+        layoutPicture()
         place()
+    }
+    // Bluebell's pose is fixed for a whole clip: uniform scale around the cell centre, then x right and y down
+    // in the 256px artwork. Calibrated against idle's head and eyes, with room for the full sweep of props.
+    // The window and gesture coordinates stay put. The left peek mirrors its offset as well as its picture.
+    private func layoutPicture() {
+        let box = view.bounds
+        guard let p = shown?.pose else { pic.frame = box; return }
+        let dx = tucked && dock == .left ? -p.x : p.x
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        pic.bounds = CGRect(x: 0, y: 0, width: box.width * p.scale, height: box.height * p.scale)
+        pic.position = CGPoint(x: box.midX + box.width * dx / 256, y: box.midY - box.height * p.y / 256)
+        CATransaction.commit()
     }
     // Where the bar goes beside it, the whole pet even while it hides at an edge; none until the skin has loaded
     // or while a full-screen window has it off the screen.
@@ -416,6 +437,10 @@ final class Mascot {
     private func advance() {
         guard let (i, image) = next, let clip else { return }
         (next, due) = (nil, false)
+        if bluebell, shown?.url != clip.url {
+            shown = clip
+            layoutPicture()
+        }
         pic.contents = image
         guard running else { return }
         let last = i == clip.count - 1
@@ -480,6 +505,7 @@ final class Mascot {
     private func slide(_ inside: Bool, animate: Bool = true) {
         let to = dock.map { Mascot.docked(win.frame.origin, win.frame.size, $0, area, tucked: inside, whole: has("peek_side")) } ?? win.frame.origin
         tucked = inside && dock != nil
+        if bluebell { layoutPicture() }
         CATransaction.begin()
         CATransaction.setAnimationDuration(0.18)
         CATransaction.setDisableActions(!animate)

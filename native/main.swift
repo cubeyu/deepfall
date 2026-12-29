@@ -1200,7 +1200,7 @@ final class Deepfall: NSObject, NSApplicationDelegate {
     func dress() {
         guard let dir = lookDir(look) else { mascot = nil; return render() }
         guard mascot?.dir != dir else { return }
-        let pet = Mascot(dir)
+        let pet = Mascot(dir, bluebell: look == "bluebell")
         pet.zoom = Deepfall.petSizes[petSize] ?? 1
         pet.clicked = { [weak self] in self?.poke() }
         pet.moved = { [weak self] in if self?.hidden == false { self?.render() } }

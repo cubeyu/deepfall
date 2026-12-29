@@ -24,6 +24,7 @@ namespace Deepfall
     {
         public string File = "";
         public int Columns, Width, Height;
+        public (double scale, double x, double y) Pose = (1, 0, 0);
         public double[] Delays = { 0.1 };
         public int Count => Delays.Length;
         public (int x, int y, int w, int h) Cell(int i) => Columns == 0 ? (0, 0, Width, Height) : (i % Columns * Width, i / Columns * Height, Width, Height);
@@ -118,7 +119,9 @@ namespace Deepfall
             if (!webp && (w > 2048 || h > 2048) || count < 1 || count > 240 || ms.Length != count || ms.Any(x => x == null)) throw new Refusal($"「{path}」的网格帧数不对");
             int rows = (count + columns - 1) / columns, cw = webp ? w : w / columns, ch = webp ? h : h / rows;
             if (cw < 1 || cw > 512 || ch < 1 || ch > 512) throw new Refusal($"「{path}」的网格格子超过 512×512");
-            return new Clip { File = file, Columns = columns, Width = cw, Height = ch, Delays = ms.Select(x => Math.Max(x!.Value, 40) / 1000.0).ToArray() };
+            var clip = new Clip { File = file, Columns = columns, Width = cw, Height = ch, Delays = ms.Select(x => Math.Max(x!.Value, 40) / 1000.0).ToArray() };
+            if (builtin && s["pose"] is JArray p && p.Count == 3) clip.Pose = ((double)p[0], (double)p[1], (double)p[2]);
+            return clip;
         }
     }
 
