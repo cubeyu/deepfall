@@ -42,6 +42,8 @@ type Step = {
   parents: Map<ToolExecutionToken, string>
   preview?: AbortController
   localId?: string
+  // A fresh trial request, by inbox ID until DSH appends it, then by surface node.
+  trialInput?: MessageId | SessionSeq
   started?: number
   generating?: boolean
   retried?: boolean
@@ -99,6 +101,7 @@ type Control = {
   stopped?: boolean
   // The last admitted task survives a pause or redirect. Only an explicit Stop ends it early.
   taskHistory?: 'admitted' | 'interrupted'
+  refused?: SessionSeq
   redirectId?: string
   yieldId?: string
   continuation?: string
@@ -531,6 +534,18 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
   function submit(s: Control, at: number, handoff: Handoff, redirect = false) {
     try {
       checkReady(s.agent)
+      // Session observers cannot append. Shadow only the refused input (including its preview)
+      // before the next wake, keeping the original log and all earlier work intact.
+      const seq = s.refused
+      if (seq !== undefined) {
+        try {
+          s.agent.session.append('user/message', createUserMessage({
+            source: { kind: 'deepfall-notice', form: 'notice', summary: '试用请求被拒绝' },
+            content: [{ type: 'text', text: '（上一条试用请求被拒绝。）' }],
+          }), { surfaceOp: { op: 'replace', startSeq: seq, endSeq: seq }, sourceEventSeqs: [seq] })
+          delete s.refused
+        } catch { throw Error(tr('会话刚刚变了，换个空白会话重新开一下。')) }
+      }
       handoff(text => {
         const prior = redirect ? s.returned : undefined
         const message = createUserMessage({
@@ -697,6 +712,8 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
         code: discover(s.userText.trim(), apps, front, allowed.filter(a => a.pid !== front?.pid).slice(0, 4), !!s.teach, s.target, catalog),
         description: tr('查看眼前窗口并查找指令提及的运行中应用') } }
     }
+    if (step === 1 && fresh?.source.kind === 'user' && fresh.id !== s.redirectId && !local?.summary && vendorOf(modelSelection)?.id === 'trial')
+      opening.trialInput = fresh.id
     if (fresh?.id === s.redirectId) delete s.redirectId
     show(s, 'active', !local ? working(modelSelection) : tr(local.summary ? '本机正在处理明确指令。' : '正在读取目标窗口。'))
     let decision = await next()
@@ -1558,8 +1575,23 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
     const s = current
     if (!s || session !== s.agent.session) return
     if (event.type === 'step/start') delete s.sent
-    if (event.type === 'user/message' && event.data.source.kind === 'user') s.taskHistory = 'admitted'
+    if (event.type === 'user/message' && event.data.source.kind === 'user') {
+      s.taskHistory = 'admitted'
+      if (s.step?.trialInput === event.data.id) s.step.trialInput = event.seq
+    }
+    // Inspect every settled attempt, including retries. A partial answer can be logged
+    // only here. The relay's refusal carries just the finish and possibly zero usage.
+    if (event.type === 'assistant/attempt' && s.step?.trialInput !== undefined) {
+      const { stream } = event.data
+      if (!stream.length || !stream.every((record, i) => {
+        if (record.type !== 'chunk') return false
+        const { chunk } = record
+        if (i < stream.length - 1) return chunk.type === 'usage' && Object.values(chunk.usage).every(n => n === 0)
+        return chunk.type === 'finish' && chunk.reason.kind === 'error' && faultOf(chunk.reason.failure).refused
+      })) delete s.step.trialInput
+    }
     if (event.type === 'assistant/message' && s.step) {
+      delete s.step.trialInput
       if (!event.data.message.content.some(block => block.type === 'tool-call')) {
         const text = event.data.message.content.flatMap(b => b.type === 'text' ? [b.text] : []).join('').trim()
         const got = s.teach && text ? pick(text, s.teach.snap, s.teach.gen) : undefined
@@ -1582,6 +1614,8 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
       resume(s)
     }
     if (event.type !== 'turn/end') return
+    if (event.data.reason.kind === 'error' && typeof s.step?.trialInput === 'number' && !s.step.retried &&
+        !s.tally && faultOf(event.data.reason.error).refused) s.refused = s.step.trialInput
     if (s.taskHistory === 'admitted' && event.data.reason.kind !== 'aborted') delete s.taskHistory
     delete s.progress
     if (event.data.reason.kind === 'error') s.failure ??= failed(s.agent, event.data.reason.error)

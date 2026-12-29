@@ -129,15 +129,30 @@ export function level(vendor: Vendor | undefined, picked: Thinking) {
 // Kimi's used-up membership for a rate limit, and only read a wait from headers, where Google writes it in the body.
 export type Fault = 'key' | 'region' | 'quota' | 'rate' | 'size' | 'denied' | 'away' | 'quiet' | 'ended' | 'stopped' | 'today' | 'paused' | 'model' | 'budget'
 // The relay's own codes. Its trial_request, a request it cannot read, has nothing to tell the user.
-const refusals: Record<string, Fault> = { trial_model: 'model', trial_budget: 'budget', trial_pass: 'key', trial_spent: 'quota', trial_busy: 'rate', trial_too_long: 'size', trial_upstream: 'quiet',
-  trial_ended: 'ended', trial_stopped: 'stopped', trial_today: 'today', trial_paused: 'paused' }
-export function faultOf({ message, code, status, providerRetryAfterMs }: LlmFailure): { fault?: Fault, wait?: number } {
+// A matching HTTP response confirms a refusal, not how far the request travelled.
+// trial_upstream can also end a stream that already started.
+const refusals: Record<string, [Fault, number?]> = {
+  trial_model: ['model', 400], trial_budget: ['budget', 400], trial_pass: ['key', 401], trial_spent: ['quota', 402],
+  trial_busy: ['rate', 429], trial_too_long: ['size', 400], trial_upstream: ['quiet'],
+  trial_ended: ['ended', 403], trial_stopped: ['stopped', 403], trial_today: ['today', 403], trial_paused: ['paused', 403],
+}
+export function faultOf({ message, code, status, providerRetryAfterMs }: LlmFailure): { fault?: Fault, wait?: number, refused?: boolean } {
   const says = (words: RegExp) => words.test(message)
   const written = /"retryDelay":\s*"([\d.]+)s"|\b(?:retry|try again) (?:in|after) ([\d.]+) ?s(?:econds?)?\b/i.exec(message)
   const wait = written ? Math.ceil(Number(written[1] ?? written[2]) * 1000) : providerRetryAfterMs
   // Responses formats a stream failure as "code: message" or "Error Code code: message" instead of JSON.
-  const refusal = refusals[/"code"\s*:\s*"(trial_\w+)"/.exec(message)?.[1] ?? /^(?:Error Code )?(trial_\w+):/.exec(message)?.[1] ?? '']
-  if (refusal) return { fault: refusal, wait }
+  const key = /"code"\s*:\s*"(trial_\w+)"/.exec(message)?.[1] ?? /^(?:Error Code )?(trial_\w+):/.exec(message)?.[1]
+  const refusal = key && refusals[key]
+  if (refusal) {
+    // Keep the display fallback for stream errors, but require the relay's structured response for history.
+    if (status !== undefined && status === refusal[1]) {
+      try {
+        const body = JSON.parse(message.slice(message.indexOf('{')))
+        if ((body.error ?? body).code === key) return { fault: refusal[0], wait, refused: true }
+      } catch {}
+    }
+    return { fault: refusal[0], wait }
+  }
   if (says(/unsupported_country_region_territory|\blocation is not supported\b/i)) return { fault: 'region' }
   if (status === 402 || says(/insufficient[\s_]quota|\busage limit\b|\bbalance is insufficient\b|\bcredits are depleted\b|\blimit: 0\b/i)) return { fault: 'quota' }
   // OpenAI says so with a rate limit's code when one request alone is over the minute's allowance: waiting never helps.
