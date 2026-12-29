@@ -35,6 +35,7 @@ namespace Deepfall
         readonly TextBlock name;
         Guide? guide;
         int asks;
+        string? record;
         double teachAt;
         public bool Teaching { get; private set; }
         string? Mode => Teaching ? "teach" : null;
@@ -157,7 +158,10 @@ namespace Deepfall
             mic = Look.Round(Ui.SymbolRegular.Mic24, "语音（连续听，停顿自动发送）", ToggleVoice);
             stop = Look.Round(Ui.SymbolRegular.RecordStop24, "停止当前任务", StopTask);
             unmark = new Ui.Button { Tag = "收起标注", Focusable = false, FontSize = 12, Padding = new Thickness(6, 2, 6, 2), CornerRadius = new CornerRadius(12), Visibility = Visibility.Collapsed };
-            unmark.Click += (_, __) => guide?.Clear();
+            unmark.Click += (_, __) => {
+                if (guide?.IsVisible == true) guide.Clear();
+                else if (record != null) host.Send(new { action = "record", id = record });
+            };
             // One row: whale, name, input (its hint behind it when empty), then the buttons.
             var field = new Grid { Margin = new Thickness(0, 11, 6, 11) };
             field.Children.Add(hint);
@@ -255,6 +259,7 @@ namespace Deepfall
             CancelVoice();
             ClearGuide();
             Teaching = !Teaching;
+            if (hostUp) host.Send(new { action = "shown", mode = Mode });
             teachAt = clock.Elapsed.TotalSeconds;
             FormattableString message = Teaching ? $"只教我：我只圈出来不动手，你自己点" : (FormattableString)$"回到替你操作";
             Say(message);
@@ -322,6 +327,7 @@ namespace Deepfall
             if (prefs.History.Count > 50) prefs.History.RemoveAt(0);
             prefs.Save();
             reply.Visibility = Visibility.Collapsed;
+            record = null;
             submitted = true;
             var front = IsActive ? previous : Native.GetForegroundWindow();
             var names = FrontNames(front, out var pid);
@@ -404,6 +410,10 @@ namespace Deepfall
             if (type == "reply" && m["cheer"]?.Value<bool>() == true) pet?.Flash("done");
             switch (type)
             {
+                case "record":
+                    if ((string?)m["dir"] is string dir) Settings.Open(dir); else record = null;
+                    Say($"{text}");
+                    break;
                 case "mark":
                     if (Teaching && phase == "ready" && (int?)m["n"] == asks)
                         (guide ??= new Guide(hotkey, Render)).PointAt(m, reply.Text);
@@ -412,6 +422,7 @@ namespace Deepfall
                 case "mouse": MouseAllowed = m["on"]?.Value<bool>() ?? true; settings?.Refresh(); break;
                 case "borrow": Borrow(phase == "active" && m["on"]?.Value<bool>() == true); Render(); break;
                 case "status":
+                    if ((string?)m["record"] is string key) record = key;
                     hostUp = true;
                     if (Prep != null) { Prep = null; settings?.Prep(); }
                     waiting = false;
@@ -486,8 +497,10 @@ namespace Deepfall
                 var (act, urgent) = Pet.Mood(phase, yieldId != null, voice?.Gate.Speaking == true, pending != null || heard.Count > 0, submitted, Updates.Pending, voice != null);
                 pet.Update(act, urgent, Working || guide?.IsVisible == true, guide?.Target ?? spot);
             }
-            unmark.Content = Lang.Of("收起标注");
-            unmark.Visibility = guide?.IsVisible == true && !Working ? Visibility.Visible : Visibility.Collapsed;
+            var marking = guide?.IsVisible == true;
+            unmark.Tag = marking ? "收起标注" : "这次没做好";
+            unmark.Content = unmark.ToolTip = Lang.Of((string)unmark.Tag);
+            unmark.Visibility = !Working && (marking || record != null && !submitted) ? Visibility.Visible : Visibility.Collapsed;
             stop.Visibility = Working ? Visibility.Visible : Visibility.Collapsed;
             Look.Use(mic, Control.ForegroundProperty, voice != null ? Look.Listen : Look.Dim);
             var opening = pending == null && voice?.Ready == false;   // the microphone, not giving sound yet
@@ -497,7 +510,7 @@ namespace Deepfall
             var t = (int)(clock.Elapsed.TotalSeconds - (started ?? 0));
             FormattableString time = t < 60 ? $"{t} 秒" : (FormattableString)$"{t / 60} 分 {t % 60:00} 秒";
             name.Text = Title = Teaching ? Lang.Of("只教我") : "Deepfall";
-            hint.Text = Teaching && phase != "active" ? Lang.Of("只教我：想学哪一步？我圈出来你自己点") : Lang.T(phase != "active" || started == null ? $"点击打字，或按 {prefs.Hotkey} 说话" : steps > 0 ? $"第 {steps} 步 · 已用 {time}" : (FormattableString)$"已用 {time}");
+            hint.Text = Teaching && phase != "active" ? Lang.Of("想学哪一步？我圈出来你自己点") : Lang.T(phase != "active" || started == null ? $"点击打字，或按 {prefs.Hotkey} 说话" : steps > 0 ? $"第 {steps} 步 · 已用 {time}" : (FormattableString)$"已用 {time}");
             status.Text = phase == "active" && (borrowing || borrowHint) ? Lang.Of("借一下你的鼠标，你一动我就停") : (listening ?? aside) is string now ? Lang.Of(now) : notice != null ? Lang.T(notice) : busy ? detail : "";
             // The dot speaks the Mac's language: cyan listening, blue breathing at work, amber aside, warm on a problem.
             var warn = listening == null && aside == null && notice != null && warned;

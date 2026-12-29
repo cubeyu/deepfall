@@ -26,6 +26,9 @@ export const join = (...parts: string[]) => parts.join(now === 'en' ? ' ' : '')
 
 // The same Chinese has the same English in the two panels' own tables.
 const english: Record<string, string> = {
+  '里面有当时屏幕上的内容，给别人之前先看一遍': 'This includes what was on your screen. Review it before sharing.',
+  '存好了，只在你这台电脑上，没有发给任何人。': 'Saved on this computer only. Nothing was sent to anyone.',
+  '这次对话已经清掉了，没法再存。': 'This conversation has already been cleared and can no longer be saved.',
   '随时开始': 'Ready when you are',
   '就绪': 'Ready',
   '连接 {模型}…': 'Connecting to {模型}…',

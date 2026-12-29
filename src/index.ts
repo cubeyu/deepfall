@@ -19,6 +19,7 @@ import { dirname, isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { askTrial, checkRoutes, complaint, connected, custom, guardAddress, installSettings, level, prepare, thinkingLevels, trial, unconnected, unread, using, vendorOf, vendors, type Fault, type Left, type Thinking, type Vendor } from './model.ts'
 import { installPanel, ownBuild } from './panel.ts'
+import { clearImages, saveRecord } from './record.ts'
 import { openPanelSession } from './session.ts'
 import { installControl, Unsent } from './control.ts'
 import { installMemo } from './memo.ts'
@@ -108,6 +109,12 @@ export function apply(ctx: Context) {
   let listening: AbortController | undefined
   // When the last task settled; a new instruction after ten idle minutes starts a clean session.
   let lastDoneAt = 0
+  const idleMs = 10 * 60_000
+  let idle: ReturnType<typeof setTimeout> | undefined
+  let task: { from: Agent['session']['seq'], id: string } | undefined
+  const clean = () => clearImages().catch(() => { ctx.logger.warn('Deepfall 未能清理临时截图。') })
+  let closing: Promise<void> | undefined
+  let files = clean()
   let memoDirty = false
   // The block list the open session started with: a list changed since (each save is a new array) starts a clean
   // session at the next line too, so an app just taken off it is not refused from the old conversation.
@@ -129,10 +136,15 @@ export function apply(ctx: Context) {
   const controller = installControl(ctx, () => panel.names(), () => panel.apps(), () => panel.context(), blocklist, (agent, view, reply, kind, mark) => {
     if (session?.agent !== agent) return
     if (view.phase !== 'active' && held.size) { held.clear(); displayBorrow() }
-    if (view.phase === 'ready') lastDoneAt = Date.now()
+    const settled = !view.next && (view.phase === 'ready' || view.phase === 'paused' && !view.yieldId)
+    clearTimeout(idle)
+    if (settled && task) {
+      lastDoneAt = Date.now()
+      idle = setTimeout(() => { if (session?.agent === agent && !opening) void end().catch(() => undefined) }, idleMs)
+    }
     if (view.phase === 'ready' || view.phase === 'paused' && !view.yieldId) void refresh()
     if (reply === undefined || view.phase !== 'active') {
-      panel.send({ type:'status', phase:view.phase, yieldId:view.yieldId, yields:view.yields, target:view.target, next:view.next, detail:notices.get(agent) ?? (reply ? tr('就绪') : view.detail) })
+      panel.send({ type:'status', phase:view.phase, record:settled ? task?.id : undefined, yieldId:view.yieldId, yields:view.yields, target:view.target, next:view.next, detail:notices.get(agent) ?? (reply ? tr('就绪') : view.detail) })
     }
     if (view.phase === 'blocked' || view.phase === 'paused' && view.alert) panel.send({type:'error',text:view.detail})
     // The model's bare receipt for a plain operation: the bar says so, no bubble.
@@ -380,6 +392,7 @@ export function apply(ctx: Context) {
     command(agent, { action, text, at }, signal)
 
   async function start(mode = false) {
+    await files
     await memo.ready
     await blocklist.ready
     memoDirty = false
@@ -403,12 +416,17 @@ export function apply(ctx: Context) {
     }
   }
   async function activeAgent(mode = false) {
+    while (closing) await closing
     if (opening) return opening
     if (session) return session.agent
     opening = start(mode)
     try { return await opening } finally { opening = undefined }
   }
-  async function end(revision = ++epoch) {
+  // Publish the barrier before disable can yield. An incoming line waits for disposal AND deletion.
+  function end(revision?: number): Promise<void> {
+    return closing ??= closeSession(revision ?? ++epoch).finally(() => { closing = undefined })
+  }
+  async function closeSession(revision: number) {
     if (opening) await opening.catch(() => undefined)
     if (revision !== epoch) return
     const handle = session
@@ -416,13 +434,15 @@ export function apply(ctx: Context) {
     const state = await call(handle.agent, 'disable')
     if (session !== handle || (revision !== epoch && state.phase !== 'off')) return
     if (state.phase !== 'off') throw Error(state.detail)
-    session = undefined
+    session = task = undefined
+    clearTimeout(idle)
     // A line this session never began goes back to the input box.
     for (const { source, content } of [...handle.agent.inbox.nextStep, ...handle.agent.inbox.nextTurn]) {
       const line = content.at(-1)
       if (source.kind === 'user' && line?.type === 'text') panel.send({ type:'unsent', text:line.text })
     }
-    await handle.close()
+    await files
+    try { await handle.close() } finally { await clean() }
   }
   // Another model or thinking level: the open session is really closed first, then the choice is kept, then told. One that will
   // not settle keeps everything as it was. Whatever arrives meanwhile waits here, for the new session.
@@ -448,11 +468,27 @@ export function apply(ctx: Context) {
   }
   const onPanel = async ({ action, text, id, only, mode, n }: { action: string, text?: string, id?: string, only?: boolean, mode?: string, n?: number }) => {
     let changed = true
-    while (changing) changed = await changing
+    while (changing || closing) {
+      if (changing) changed = await changing
+      else await closing
+    }
+    if (action === 'record') {
+      const agent = session?.agent, current = task, until = agent?.session.seq
+      files = files.then(async () => {
+        let dir: string | undefined
+        if (agent && until && current && current.id === id) {
+          dir = await saveRecord(ctx, agent, current.from, until, pluginVersion, teach ? 'off' : (await settings.get()).thinking)
+        }
+        panel.send({ type:'record', dir, text:tr(dir ? '存好了，只在你这台电脑上，没有发给任何人。' : '这次对话已经清掉了，没法再存。') })
+      }).catch(() => { panel.send({ type:'record', text:tr('没存上，再试一次。') }) })
+      return files
+    }
     // The input box opened: open and warm the private session while the user
     // types, with no model request; a submit then awaits the same opening.
     if (action === 'shown') {
-      if (stale()) { lastDoneAt = 0; await end().catch(() => undefined) }
+      if (opening) await opening.catch(() => undefined)
+      const view = session && controller.status(session.agent)
+      if (stale() || changesMode(mode) && (view?.phase === 'ready' || view?.phase === 'paused' && !view.yieldId)) { lastDoneAt = 0; await end().catch(() => undefined) }
       if (!session && !opening && !changing) void activeAgent(mode === 'teach').then(() => expLog('prewarm', { ok: true }), () => expLog('prewarm', { ok: false }))
       return
     }
@@ -671,6 +707,11 @@ export function apply(ctx: Context) {
     if (revision !== epoch) return late()
     if (agent !== session?.agent) return stop && !session ? stopped() : undefined
     if (action === 'submit' && !stop && teach !== (mode === 'teach')) throw Error(tr('会话模式已变，这句没发出去。'))
+    if (action === 'submit' && !stop) {
+      clearTimeout(idle)
+      const view = controller.status(agent)
+      if (!task || view.phase === 'ready' || view.phase === 'paused' && !view.yieldId) task = { from:agent.session.seq, id:agent.session.id + '/' + revision }
+    }
     const state = await command(agent, { action: action as Action, text, at, only: only === true && action === 'submit' && !stop }, new AbortController().signal)
       .catch(e => { if (e instanceof Unsent) return; throw e })
     if (revision !== epoch) return
@@ -681,7 +722,7 @@ export function apply(ctx: Context) {
   let watching: ReturnType<typeof setInterval> | undefined
   let trying: AbortController | undefined
   let framing: Promise<void> | undefined
-  const stale = () => !opening && !!session && (memoDirty || tongue() !== lang() || blocklist.list() !== listAt || !!lastDoneAt && Date.now() - lastDoneAt > 10 * 60_000 ||
+  const stale = () => !opening && !!session && (memoDirty || tongue() !== lang() || blocklist.list() !== listAt || !!lastDoneAt && Date.now() - lastDoneAt >= idleMs ||
     office !== existsSync(officePython) && ctx.agents.turnBoundaryOf(session.agent.session).lastTurn === 0)
     && controller.status(session.agent).phase === 'ready'
   // Whose recognizer hears the user: the vendor in use, or DeepSeek's where the table says so; none without that one's key.

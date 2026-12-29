@@ -428,6 +428,7 @@ final class Deepfall: NSObject, NSApplicationDelegate {
     var clipSaved: [[NSPasteboard.PasteboardType: Data]]?, clipOwned = 0, clipTimer: Timer?
     // 只教我: each line goes as a lesson until switched off, or ten minutes after the last one; the frame it draws.
     var teach = false, teachAt = 0.0, asks = 0
+    var record: String?
     let guide = Guide(), unmark = NSButton()
     // The wake shortcut presets; the first that registers is the default.
     let presets: [(key: UInt32, mods: UInt32, label: String)] = [
@@ -438,7 +439,7 @@ final class Deepfall: NSObject, NSApplicationDelegate {
     func emit(_ action: String, text: String? = nil, id: String? = nil, only: Bool = false, keep: String? = nil) {
         var message: [String: Any] = ["action": action]
         // Typed, spoken and tried lines alike go into this session's history.
-        if action == "submit" { lockPaused = false; submitted = true; if let text { input.remember(keep ?? text) } }
+        if action == "submit" { record = nil; lockPaused = false; submitted = true; if let text { input.remember(keep ?? text) } }
         // Another company or a restart: what is being said or recognized was for the one before.
         if ["model", "restart", "leave"].contains(action) { cancelVoice(); render() }
         let now = ProcessInfo.processInfo.systemUptime
@@ -1325,7 +1326,10 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         render()
         emit("stop")
     }
-    @objc func unmarkNow() { guide.clear() }
+    @objc func unmarkNow() {
+        if guide.shown { guide.clear() }
+        else if let record { emit("record", id: record) }
+    }
     @objc func collapse() {
         hidden = true
         if recorder != nil { endRecording(nil); hidden = true }
@@ -1520,7 +1524,7 @@ final class Deepfall: NSObject, NSApplicationDelegate {
     @objc func choose(_ sender: NSMenuItem) {
         guard let action = sender.representedObject as? String else { return }
         switch action {
-        case "teach": teach.toggle(); teachAt = ProcessInfo.processInfo.systemUptime; say(teach ? tr("只教我：我只圈出来不动手，你自己点") : tr("回到替你操作"))
+        case "teach": teach.toggle(); guide.clear(); emit("shown"); teachAt = ProcessInfo.processInfo.systemUptime; say(teach ? tr("只教我：我只圈出来不动手，你自己点") : tr("回到替你操作"))
         case "settings": openSettings()
         case "toggle": if hidden { edit() } else { collapse() }
         case "stop": stopNow()
@@ -1575,7 +1579,12 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         switch type {
         case "mouse": mouse = data["on"] as? Bool; return
         case "borrow": borrow(phase == "active" && data["on"] as? Bool == true, typing: data["typing"] as? Bool == true)
+        case "record":
+            if let dir = data["dir"] as? String { NSWorkspace.shared.open(URL(fileURLWithPath: dir, isDirectory: true)) }
+            else { record = nil }
+            say(text)
         case "status":
+            if let id = data["record"] as? String { record = id }
             let wasYielding = yieldId != nil
             phase = data["phase"] as? String ?? phase
             if phase == "ready" || phase == "off" { globalPause = false }
@@ -1808,18 +1817,20 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         // Open during a task, and after it while its reply or receipt is on screen.
         let tracing = traceOn && !editing && (running || (showReply || finished) && !log.string.isEmpty)
         let marking = guide.shown && !running
+        let saving = !marking && record != nil && !running && !submitted
+        let slot: CGFloat = marking ? 64 : saving ? 90 : 0
         // The layout below is in the standard bar's points; the bar's size (#618) scales each frame as it is set (`at`),
         // and what is measured in real points is divided back. At 标准 nothing changes.
         let z = zoom
         func at(_ r: NSRect) -> NSRect { z == 1 ? r : NSRect(x: round(r.minX * z), y: round(r.minY * z), width: round(r.width * z), height: round(r.height * z)) }
         // English lines run longer than the Chinese ones, so the bar is wider for them.
         let fit = { (zh: CGFloat, en: CGFloat) in Lang.english ? en : zh }
-        let compact: CGFloat = (editing ? (running ? fit(270, 304) : fit(232, 264)) : (running ? (beating ? fit(400, 480) : fit(256, 304)) : fit(188, 228))) + (marking ? 64 : 0)
+        let compact: CGFloat = (editing ? (running ? fit(270, 304) : fit(232, 264)) : (running ? (beating ? fit(400, 480) : fit(256, 304)) : fit(188, 228))) + slot
         // A notice or the handoff line is shown whole: the bar widens for it instead of cutting it off.
         let aside = phase == "active" && (borrowing || borrowHint.armed) ? tr("借一下你的鼠标，你一动我就停") : yieldId != nil ? idleLabel : notice
         let said = ceil((aside as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 11 * z, weight: .medium)]).width / z)
-        let width: CGFloat = max(tracing ? 400 : 0, showText ? 306 : aside.isEmpty ? compact
-            : min(fit(520, 700), max(yieldId != nil ? 276 : 292, said + (beating ? 275 : running ? 215 : 160))))
+        let width: CGFloat = max(tracing ? 400 : 0, showText ? 306 + (saving ? slot : 0) : 0, aside.isEmpty ? compact
+            : min(fit(520, 700), max(yieldId != nil ? 276 : 292, said + slot + (beating ? 275 : running ? 215 : 160))))
         let maxHeight: CGFloat = 104
         let textWidth = width - 40
         let changed = showText && caption.string != text
@@ -1891,8 +1902,11 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         let micX = width - (running ? 81 : 36)
         // After a task the arrow stays while there is a log to open again.
         let peeking = !editing && (running || tracing || (showReply || finished) && !log.string.isEmpty)
-        let right = (peeking ? micX - 24 : micX) - (marking ? 64 : 0)
-        unmark.isHidden = !marking
+        let right = (peeking ? micX - 24 : micX) - slot
+        unmark.isHidden = slot == 0
+        unmark.title = saving ? tr("这次没做好") : tr("收起标注")
+        unmark.setAccessibilityLabel(unmark.title)
+        unmark.toolTip = unmark.title
         // The step's own line is cut at its end so the step and time beside it stay whole.
         let bold: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12 * z, weight: .semibold), .foregroundColor: ink()]
         let small: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11 * z, weight: .medium), .foregroundColor: ink(0.83)]
@@ -1903,7 +1917,7 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         let heading = NSMutableAttributedString(string: "  " + shown, attributes: bold)
         heading.append(NSAttributedString(string: "   " + label, attributes: small))
         title.attributedTitle = heading
-        unmark.frame = at(NSRect(x: right + 2, y: y + 2, width: 60, height: 24))
+        unmark.frame = at(NSRect(x: right + 2, y: y + 2, width: saving ? 86 : 60, height: 24))
         title.frame = at(NSRect(x: 14, y: y, width: right - 15, height: 28))
         title.isHidden = editing
         // The bar's title is hidden while typing, so a notice shows in the empty box instead.
