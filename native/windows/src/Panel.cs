@@ -346,8 +346,57 @@ namespace Deepfall
             else if (e.Key != Key.Up && e.Key != Key.Down) browsing = -1;
         }
 
+        // Typed send and final continuous speech only. Menu tasks (Glance) also call Submit with spoken=true.
+        public IEnumerable<JToken> Choices => State["choices"] as JArray ?? new JArray();
+        bool DirectChoice(string text, bool spoken)
+        {
+            if (text.Length > 256 || text.IndexOfAny(new[] { '\r', '\n', '\u2028', '\u2029' }) >= 0) return false;
+            var line = text.Trim();
+            foreach (var row in Choices)
+            {
+                if (row["pattern"] is not JValue pattern || (string?)row["key"] is not string key ||
+                    !System.Text.RegularExpressions.Regex.IsMatch(line, "(?i)" + pattern.ToString(), System.Text.RegularExpressions.RegexOptions.CultureInvariant)) continue;
+                if (!spoken) { input.Clear(); browsing = -1; }
+                ChooseQuick(key);
+                return true;
+            }
+            return false;
+        }
+        public static readonly (string prefix, string title, (string key, string name)[] sizes)[] Sizes = {
+            ("pet.", "桌宠大小", new[] { ("small", "小"), ("standard", "标准"), ("large", "大") }),
+            ("bar.", "悬浮条大小", new[] { ("compact", "紧凑"), ("standard", "标准"), ("large", "宽大") })
+        };
+        public void ChooseQuick(string key)
+        {
+            foreach (var (prefix, title, sizes) in Sizes)
+            {
+                if (!key.StartsWith(prefix, StringComparison.Ordinal)) continue;
+                var isPet = prefix == "pet.";
+                var current = isPet ? PetSize : BarSize;
+                var pick = key.Substring(prefix.Length);
+                var i = Array.FindIndex(sizes, s => s.key == current);
+                var next = pick == "+" ? Math.Min(2, i + 1) : pick == "-" ? Math.Max(0, i - 1) : Array.FindIndex(sizes, s => s.key == pick);
+                if (next < 0) return;
+                var (size, name) = sizes[next];
+                if (size != current) { if (isPet) PetSize = size; else BarSize = size; settings?.Refresh(); }
+                ChoiceNotice(Lang.Of(title) + " · " + Lang.Of(name));
+                return;
+            }
+            if (Working || submitted) { ChoiceNotice(Lang.Of("请先等当前任务结束或停稳，再切换模型。")); return; }
+            if (!Settled || settings?.Connecting == true) { ChoiceNotice(Lang.Of("请先在设置里完成模型连接。")); return; }
+            CancelVoice();
+            Say($"正在核对模型…");
+            host.Send(new { action = "quick", text = key });
+        }
+        void ChoiceNotice(string line)
+        {
+            Pop();
+            Say($"{line}");
+            if (composing || input.Text.Length != 0) OpenText(line);
+        }
         void Submit(string text, bool spoken)
         {
+            if (!spoken && DirectChoice(text, false)) return;
             text = text.Trim();
             if (text.Length == 0) return;
             if (!Settled) { Say($"后台还没准备好，稍等一下再发。", true); return; }
@@ -444,6 +493,7 @@ namespace Deepfall
             if (type == "reply" && m["cheer"]?.Value<bool>() == true) pet?.Flash("done");
             switch (type)
             {
+                case "quick": ChoiceNotice(text); break;
                 case "record":
                     if ((string?)m["id"] != record) return;
                     if ((string?)m["dir"] is string dir) Settings.Open(dir);
@@ -489,7 +539,7 @@ namespace Deepfall
                     if (m["error"]?.Value<bool>() == true) { CancelVoice(); ShowReply(text, true); return; }
                     // At least 0.8 s of speech that came back empty: say so; a cough stays quiet.
                     if (text.Length == 0) { if (pendingBytes >= 25600) Say($"没听清，再说一次。"); else Render(); }
-                    else { Submit(text, true); Say($"已听清：{text}"); }
+                    else if (!DirectChoice(text, true)) { Submit(text, true); Say($"已听清：{text}"); }
                     TranscribeNext();
                     break;
                 case "state":

@@ -2,6 +2,11 @@
 ; values in the order the Chinese has them; the English may use them in any order. The same Chinese has the same English on the Mac.
 
 ; ---- the tray and the pet's menu ----
+模型与大小=Model and size
+连接模型…=Connect a model…
+正在核对模型…=Checking model…
+请先在设置里完成模型连接。=Finish connecting your model in Settings first.
+请先等当前任务结束或停稳，再切换模型。=Finish or stop the current task before switching models.
 这次只教我：圈出来，你自己点=Guide mode, just this once: I point, you click
 只教我=Guide mode
 收起标注=Clear
