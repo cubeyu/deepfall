@@ -126,16 +126,22 @@ namespace Deepfall
             guide.Click += (_, __) => panel.ToggleGuide();
             var resume = Item("继续任务", Ui.SymbolRegular.Play24, panel.Continue);
             var stop = Item("停止当前任务", Ui.SymbolRegular.RecordStop24, panel.StopTask);
+            string? saveId = null;
+            var save = Item("这次没做好", Ui.SymbolRegular.Save24, () => panel.SaveRecord(saveId));
+            var read = Item("查看回复", Ui.SymbolRegular.Document24, panel.ReadReply);
             var look = Item("", Ui.SymbolRegular.Emoji24, panel.ToggleLook);
             var menu = new ContextMenu { FontFamily = Look.Font, MinWidth = 200 };
             foreach (var i in new object[] { Item("显示或收起小窗", Ui.SymbolRegular.Window24, () => panel.Toggle(false)), Item(Pet.Glance, Ui.SymbolRegular.Eye24, panel.Glance),
-                guide, new Separator(), resume, stop, new Separator(), look,
+                guide, read, save, new Separator(), resume, stop, new Separator(), look,
                 Item("设置…", Ui.SymbolRegular.Settings24, () => panel.OpenSettings(null)), Item("重启后台", Ui.SymbolRegular.ArrowClockwise24, panel.RestartHost), new Separator(),
                 Item("退出 Deepfall", Ui.SymbolRegular.Power24, panel.Quit) })
                 menu.Items.Add(i);
             menu.Opened += (_, __) =>
             {
                 guide.IsChecked = panel.Teaching;
+                saveId = panel.SaveId;
+                save.Visibility = saveId == null ? Visibility.Collapsed : Visibility.Visible;
+                read.Visibility = panel.HasReply ? Visibility.Visible : Visibility.Collapsed;
                 (resume.IsEnabled, stop.IsEnabled, look.Tag) = (panel.CanContinue, panel.CanStop, panel.PetOn ? "切回极简胶囊" : "开启桌宠蓝铃");
                 foreach (var i in menu.Items.OfType<MenuItem>()) i.Header = Lang.Of((string)i.Tag);
             };

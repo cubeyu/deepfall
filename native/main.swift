@@ -8,10 +8,24 @@ import SoundAnalysis
 if CommandLine.arguments.count > 1, CommandLine.arguments[1] == "--host" { Host.run(Array(CommandLine.arguments.dropFirst(2))) }
 Lang.settle()
 
-// A nonactivating panel borrows keyboard focus only for explicit text entry.
+// Keep the host app in front unless the user is editing, selecting text or recording a shortcut.
 final class Panel: NSPanel {
     var editing = false, recording = false
-    override var canBecomeKey: Bool { editing || recording }
+    var reading = false
+    var contextMenu: (() -> NSMenu)?
+    var closeText: (() -> Void)?
+    override var canBecomeKey: Bool { editing || recording || reading }
+    override func sendEvent(_ event: NSEvent) {
+        if reading, event.type == .keyDown, event.keyCode == kVK_Escape,
+           !(firstResponder is Entry) { closeText?(); return }
+        // Keep the text views' own cut/copy/paste menus.
+        if event.type == .rightMouseDown, let view = contentView,
+           !(view.hitTest(event.locationInWindow) is NSTextView), let menu = contextMenu?() {
+            NSMenu.popUpContextMenu(menu, with: event, for: view)
+            return
+        }
+        super.sendEvent(event)
+    }
     override var canBecomeMain: Bool { false }
 }
 
@@ -49,9 +63,11 @@ final class Entry: NSTextView {
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
         if string.isEmpty && !hasMarkedText() {
-            ((placeholder.isEmpty ? tr("想让我帮你做什么？") : placeholder) as NSString).draw(at: NSPoint(x: 11 * zoom, y: placeholder.isEmpty ? 0 : zoom), withAttributes: [
-                .foregroundColor: ink(placeholder.isEmpty ? 0.5 : 0.8),
-                .font: placeholder.isEmpty ? font ?? NSFont.systemFont(ofSize: 13 * zoom) : NSFont.systemFont(ofSize: 11 * zoom)])
+            let style = NSMutableParagraphStyle()
+            style.lineBreakMode = .byTruncatingTail
+            let line = NSRect(x: 11 * zoom, y: 0, width: max(0, bounds.width - 16 * zoom), height: bounds.height)
+            (placeholder as NSString).draw(in: line, withAttributes: [
+                .foregroundColor: ink(0.75), .paragraphStyle: style, .font: font ?? NSFont.systemFont(ofSize: 13 * zoom)])
         }
     }
     override func didChangeText() { super.didChangeText(); needsDisplay = true; changed() }
@@ -358,7 +374,11 @@ final class Deepfall: NSObject, NSApplicationDelegate {
     let blue = brand
     let title = NSButton(), closeButton = CloseButton(), stop = NSButton()
     let send = NSButton(), mic = NSButton()
-    let whale = NSImageView()
+    let expand = NSButton(), resumeTask = NSButton()
+    var preview = ""
+    var expanded: String? {
+        didSet { panel.reading = expanded != nil }
+    }
     let input = Entry(), caption = NSTextView()
     // No fill of its own: the text sits straight on the bar's glass.
     let box = NSScrollView(), transcript = NSScrollView()
@@ -439,7 +459,13 @@ final class Deepfall: NSObject, NSApplicationDelegate {
     func emit(_ action: String, text: String? = nil, id: String? = nil, only: Bool = false, keep: String? = nil) {
         var message: [String: Any] = ["action": action]
         // Typed, spoken and tried lines alike go into this session's history.
-        if action == "submit" { record = nil; lockPaused = false; submitted = true; if let text { input.remember(keep ?? text) } }
+        if action == "submit" {
+            expanded = nil
+            record = nil
+            lockPaused = false
+            submitted = true
+            if let text { input.remember(keep ?? text) }
+        }
         // Another company or a restart: what is being said or recognized was for the one before.
         if ["model", "restart", "leave"].contains(action) { cancelVoice(); render() }
         let now = ProcessInfo.processInfo.systemUptime
@@ -533,13 +559,14 @@ final class Deepfall: NSObject, NSApplicationDelegate {
             }
             if b === closeButton { surface.addSubview(b) } else { glass.addSubview(b) }
         }
-        button(title, "waveform", "输入指令", #selector(edit), blue)
-        if let url = Bundle.main.url(forResource: "Whale", withExtension: "svg") {
-            whale.image = NSImage(contentsOf: url)
-        }
-        whale.setAccessibilityElement(false)
-        glass.addSubview(whale)
-        title.imagePosition = .imageLeading
+        panel.closeText = { [weak self] in self?.toggleText() }
+        panel.contextMenu = { [weak self] in self?.trayMenu() ?? NSMenu() }
+        button(title, nil, "输入指令", #selector(edit))
+        button(expand, nil, "全文", #selector(toggleText), blue)
+        button(resumeTask, nil, "继续", #selector(continueTask), blue)
+        title.cell?.wraps = false
+        title.cell?.usesSingleLineMode = true
+        title.lineBreakMode = .byTruncatingTail
         title.alignment = .left
         button(stop, nil, "停止", #selector(stopNow), .systemRed)
         button(unmark, nil, "收起标注", #selector(unmarkNow), blue)
@@ -568,7 +595,7 @@ final class Deepfall: NSObject, NSApplicationDelegate {
             if scroll !== drawer { glass.addSubview(scroll) }
         }
         caption.isEditable = false
-        caption.isSelectable = false
+        caption.isSelectable = true
         log.isEditable = false
         for w in [drawerWin, cards.win] {
             w.level = panel.level
@@ -595,7 +622,12 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         input.insertionPointColor = blue
         input.submit = { [weak self] in self?.submit() }
         // Esc (once the input method has its turn) takes a frame down first.
-        input.cancel = { [weak self] in if self?.guide.shown == true { self?.guide.clear() } else { self?.finishEditing(); self?.render() } }
+        input.cancel = { [weak self] in
+            guard let self else { return }
+            if guide.shown { guide.clear() }
+            else if expanded != nil { toggleText() }
+            else { finishEditing(); render() }
+        }
         input.changed = { [weak self] in self?.render() }
         // Sized and painted now, before the panel first shows; then the system's own switches (the theme, or the Mac's
         // look while following it) reach here; see `paint`.
@@ -1161,8 +1193,7 @@ final class Deepfall: NSObject, NSApplicationDelegate {
     // What the bar's size scales and render() does not set each time: type, icons, insets and corners.
     func restyle() {
         let z = zoom
-        for b in [stop, unmark] { b.font = .systemFont(ofSize: 12 * z, weight: .medium); b.layer?.cornerRadius = 12 * z }
-        title.symbolConfiguration = .init(pointSize: 13 * z, weight: .semibold)
+        for b in [stop, unmark, expand, resumeTask] { b.font = .systemFont(ofSize: 12 * z, weight: .medium); b.layer?.cornerRadius = 12 * z }
         send.symbolConfiguration = .init(pointSize: 17 * z, weight: .medium)
         mic.symbolConfiguration = .init(pointSize: 14 * z, weight: .medium)
         (input.font, caption.font, input.zoom) = (.systemFont(ofSize: 13 * z), .systemFont(ofSize: 13 * z), z)
@@ -1187,7 +1218,7 @@ final class Deepfall: NSObject, NSApplicationDelegate {
             shade.layer?.backgroundColor = base(0.71).cgColor
             strip.layer?.backgroundColor = base(0.9).cgColor
             for layer in [glass.layer, strip.layer] { layer?.borderColor = edge.cgColor }
-            for b in [stop, unmark] { b.layer?.backgroundColor = b.contentTintColor?.withAlphaComponent(0.13).cgColor }
+            for b in [stop, unmark, resumeTask] { b.layer?.backgroundColor = b.contentTintColor?.withAlphaComponent(0.13).cgColor }
             guide.paint()
         }
     }
@@ -1279,7 +1310,7 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         guard recorder == nil, panel.editing || !held() else { return }
         hidden = false
         if !panel.editing {
-            cancelVoice()
+            if voice != nil || awaitingPermission { cancelVoice() }
             if phase == "active" || yieldId != nil { emit("pause") }
             previous = NSWorkspace.shared.frontmostApplication
             panel.editing = true
@@ -1303,6 +1334,7 @@ final class Deepfall: NSObject, NSApplicationDelegate {
     }
 
     @objc func submit() {
+        guard !input.hasMarkedText() else { return }
         let text = input.string
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         if divert(text, send: { self.input.string = text; self.plain() }) { return }
@@ -1312,6 +1344,7 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         let text = input.string
         input.string = ""
         input.undoManager?.removeAllActions()
+        expanded = nil
         showReply = false
         // Busy before the box closes and redraws, so a waiting update never takes this moment.
         submitted = true
@@ -1326,11 +1359,22 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         render()
         emit("stop")
     }
-    @objc func unmarkNow() {
-        if guide.shown { guide.clear() }
-        else if let record { emit("record", id: record) }
+    @objc func unmarkNow() { guide.clear() }
+    @objc func continueTask() { if let yieldId { emit("idle", id: yieldId) } }
+    @objc func toggleText() {
+        if expanded != nil {
+            expanded = nil
+            if panel.editing { panel.makeFirstResponder(input) }
+            if showReply { bubble.start() }
+        } else {
+            guard !preview.isEmpty else { return }
+            bubble.cancel()
+            expanded = preview
+        }
+        render()
     }
     @objc func collapse() {
+        expanded = nil
         hidden = true
         if recorder != nil { endRecording(nil); hidden = true }
         card = nil
@@ -1359,6 +1403,12 @@ final class Deepfall: NSObject, NSApplicationDelegate {
             return row
         }
         _ = item((hidden ? tr("唤出小窗") : tr("收起小窗")) + "   " + shortcut, "toggle")
+        if let record, !working && !submitted {
+            let save = item(tr("这次没做好"), "record")
+            save.identifier = NSUserInterfaceItemIdentifier(record)
+        }
+        if !reply.isEmpty && !working && !submitted { _ = item(tr("查看回复"), "reply") }
+        if working || !log.string.isEmpty { item(tr("实时查看操作与代码"), "trace").state = traceOn ? .on : .off }
         if !actions.isEmpty {
             let saved = NSMenu()
             for a in actions {
@@ -1372,7 +1422,7 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         // Also while stopping or not confirmed stopped: a stop may be asked again.
         if working { _ = item(tr("停止当前任务"), "stop") }
         if phase == "paused" && yieldId == nil { _ = item(tr("继续会话"), "resume") }
-        if yieldId != nil && yields >= 4 { _ = item(tr("继续任务"), "continue") }
+        if yieldId != nil { _ = item(tr("继续任务"), "continue") }
         if let v = newVersion { _ = item(tr("立即升级到 {版本}", ["版本": v]), "update") }
         #if DEEPFALL_SPARKLE
         if updates?.waits == true { _ = item(tr("先不升级"), "update-cancel") }
@@ -1532,7 +1582,17 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         case "update": updates?.checkNow()
         case "update-cancel": updates?.cancel()
         #endif
-        case "continue": emit("idle", id: yieldId)
+        case "continue": continueTask()
+        case "trace": toggleTrace()
+        case "record":
+            if let record, record == sender.identifier?.rawValue, !working && !submitted { emit("record", id: record) }
+        case "reply":
+            guard !reply.isEmpty, !working && !submitted else { return }
+            hidden = false
+            showReply = true
+            bubble.cancel()
+            expanded = reply
+            render()
         case "restart": restart()
         // The host sees its pipe close and exits with the panel.
         case "quit": NSApp.terminate(nil)
@@ -1617,6 +1677,7 @@ final class Deepfall: NSObject, NSApplicationDelegate {
             if mascot != nil && !text.isEmpty { hidden = false }
             // The model was never reached (src/panel.ts).
             if error && data["connecting"] as? Bool == true { phase = "off" }
+            expanded = nil
             reply = text
             showReply = !reply.isEmpty
             finished = false
@@ -1626,7 +1687,8 @@ final class Deepfall: NSObject, NSApplicationDelegate {
             bubble.cancel()
             flash?.invalidate()
             error = false
-            reply = tr("已完成")
+            expanded = nil
+            reply = ""
             showReply = false
             finished = true
             if let mascot { mascot.flash("done"); hidden = false }
@@ -1712,7 +1774,7 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         // Back in the box, unless something else is being typed there.
         case "unsent":
             submitted = false
-            if input.string.isEmpty { input.string = text }
+            if input.string.isEmpty && !input.hasMarkedText() { input.string = text }
             note(tr("{动作} · 未发送", ["动作": input.history.last ?? tr("快捷动作")]))
             return
         case "memo": memo = data["items"] as? [String] ?? []; settings.changed(); return
@@ -1803,7 +1865,7 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         syncMascot()
         // With the pet on screen, a bar that has just run out of things to show goes away and the pet stays alone.
         let empty = !panel.editing && input.string.isEmpty && voice == nil && !awaitingPermission && pending == nil && queue.isEmpty && !working && !submitted
-            && phase != "paused" && !showReply && !finished && card == nil && !guide.shown && notice.isEmpty && recorder == nil && memoSaving == nil
+            && phase != "paused" && !showReply && expanded == nil && !finished && card == nil && !guide.shown && notice.isEmpty && recorder == nil && memoSaving == nil
         if mascot != nil, empty, !wasEmpty { hidden = true }
         wasEmpty = empty
         mascot?.hold(!hidden)
@@ -1812,35 +1874,57 @@ final class Deepfall: NSObject, NSApplicationDelegate {
                 ?? NSScreen.screens.first(where: { home != nil && displayNumber($0) == home }) ?? panel.screen ?? NSScreen.main
         else { showDrawer(nil); cards.show(nil, under: .zero, width: 0, parent: panel); panel.orderOut(nil); return }
         let editing = panel.editing
-        let running = yieldId != nil || phase == "active" || phase == "stopping" || phase == "blocked"
-        let showText = showReply
-        let text = reply
-        let beating = phase == "active" && yieldId == nil && !beat.isEmpty
-        // Open during a task, and after it while its reply or receipt is on screen.
+        let running = working
+        let showText = expanded != nil
+        let text = expanded ?? ""
         let tracing = traceOn && !editing && (running || (showReply || finished) && !log.string.isEmpty)
         let marking = guide.shown && !running
-        let saving = !marking && record != nil && !running && !submitted
-        let slot: CGFloat = marking ? 64 : saving ? 90 : 0
-        // The layout below is in the standard bar's points; the bar's size (#618) scales each frame as it is set (`at`),
-        // and what is measured in real points is divided back. At 标准 nothing changes.
         let z = zoom
         func at(_ r: NSRect) -> NSRect { z == 1 ? r : NSRect(x: round(r.minX * z), y: round(r.minY * z), width: round(r.width * z), height: round(r.height * z)) }
-        // English lines run longer than the Chinese ones, so the bar is wider for them.
         let fit = { (zh: CGFloat, en: CGFloat) in Lang.english ? en : zh }
-        let compact: CGFloat = (editing ? (running ? fit(270, 304) : fit(232, 264)) : (running ? (beating ? fit(400, 480) : fit(256, 304)) : fit(188, 228))) + slot
-        // A notice or the handoff line is shown whole: the bar widens for it instead of cutting it off.
+        let listening = voice != nil
+        let draft = editing && (!input.string.isEmpty || input.hasMarkedText())
         let aside = phase == "active" && (borrowing || borrowHint.armed) ? tr("借一下你的鼠标，你一动我就停") : yieldId != nil ? idleLabel : notice
-        let said = ceil((aside as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 11 * z, weight: .medium)]).width / z)
-        let width: CGFloat = max(tracing ? 400 : 0, showText ? 306 + (saving ? slot : 0) : 0, aside.isEmpty ? compact
-            : min(fit(520, 700), max(yieldId != nil ? 276 : 292, said + slot + (beating ? 275 : running ? 215 : 160))))
+        let broad = running || showReply || showText || !aside.isEmpty || marking || teach || phase == "paused"
+        let width = broad ? fit(256, 312) : editing ? fit(208, 242) : fit(164, 194)
+        let clock = started.map { date -> String in
+            let t = Int(-date.timeIntervalSinceNow)
+            let used = t < 60 ? tr("{秒} 秒", ["秒": t]) : tr("{分} 分 {秒} 秒", ["分": t / 60, "秒": String(format: "%02d", t % 60)])
+            return tr(steps > 0 ? "第 {步} 步 · 已用 {用时}" : "已用 {用时}", ["步": steps, "用时": used])
+        }
+        let speechLine = pending != nil ? tr("识别中") : voice.map { !$0.watch.ready ? tr("准备中…") : $0.gate.speaking ? tr("在听你说…") : tr("正在听") }
+        let progress = phase == "active" ? (!beat.isEmpty ? beat : detail.isEmpty ? tr("在忙") : detail) : detail
+        let idle = teach ? tr("只教我：想学哪一步？我圈出来你自己点") : tr("想让我帮你做什么？")
+        let message: String
+        if showReply && error && yieldId == nil && !borrowing { message = reply }
+        else if !aside.isEmpty { message = aside }
+        else if showReply { message = reply }
+        else if running || phase == "paused" { message = progress.isEmpty ? tr("歇会儿") : progress }
+        else if finished { message = tr("已完成") }
+        else { message = speechLine ?? idle }
+        let font = NSFont.systemFont(ofSize: 13 * z)
+        let rightEdge = width - (running ? 81 : 36)
+        let action: CGFloat = yieldId != nil ? fit(46, 68) : marking ? 64 : 0
+        let peeking = !editing && (running || tracing) && action == 0 && aside.isEmpty && !showReply
+        let room = rightEdge - action - (peeking ? 24 : 0)
+        let line = String(message.drop(while: { $0.isNewline }).prefix(while: { !$0.isNewline }))
+        let long = line != message || (line as NSString).size(withAttributes: [.font: font]).width > (room - 25) * z
+        let canRead = showText || (draft ? showReply || !aside.isEmpty || phase == "blocked" : long)
+        preview = message
+        let right = room - (canRead ? fit(40, 54) : 0)
+        let inputWidth = right - 4
+        let snippet = line + (line == message ? "" : "…")
+        let readingThis = expanded == message
+        let display = readingThis ? tr("想让我帮你做什么？") : snippet
         let maxHeight: CGFloat = 104
         let textWidth = width - 40
         let changed = showText && caption.string != text
         var contentHeight: CGFloat = 0
         if showText, let layout = caption.layoutManager, let container = caption.textContainer {
+            caption.minSize.width = 0
             caption.setFrameSize(NSSize(width: (textWidth + 20) * z, height: caption.frame.height))
             if changed { caption.string = text }
-            caption.textColor = error ? warm : ink()
+            caption.textColor = error && text == reply ? warm : ink()
             layout.ensureLayout(for: container)
             contentHeight = ceil(layout.usedRect(for: container).height / z) + 12
         }
@@ -1860,7 +1944,8 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         // The input grows downward with its text, one to four lines; beyond that it scrolls. Both in real points.
         var inputExtra: CGFloat = 0, inputLine: CGFloat = 16
         if editing, let layout = input.layoutManager, let container = input.textContainer {
-            input.setFrameSize(NSSize(width: (width - (running ? 81 : 36) - 30 - (whale.image == nil ? 12 : 26)) * z, height: input.frame.height))
+            input.minSize.width = 0
+            input.setFrameSize(NSSize(width: inputWidth * z, height: input.frame.height))
             layout.ensureLayout(for: container)
             let line = layout.defaultLineHeight(for: input.font!)
             inputLine = line
@@ -1883,74 +1968,51 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         if frame != panel.frame { panel.setFrame(frame, display: toggled, animate: toggled) }
         glass.frame = face
         glass.layer?.cornerRadius = 17 * z
-        let listening = voice != nil
-        let status = ["active": tr("在忙"), "stopping": tr("正在停"), "blocked": tr("要你看下"), "paused": tr("歇会儿")]
-        let state = finished ? tr("已完成") : beating ? beat : status[phase] ?? (teach ? tr("只教我") : "Deepfall")
-        let clock = started.map { (date: Date) -> String in
-            let t = Int(-date.timeIntervalSinceNow)
-            let used = t < 60 ? tr("{秒} 秒", ["秒": t]) : tr("{分} 分 {秒} 秒", ["分": t / 60, "秒": String(format: "%02d", t % 60)])
-            return tr(steps > 0 ? "第 {步} 步 · 已用 {用时}" : "已用 {用时}", ["步": steps, "用时": used])
-        }
-        let prompt = pending != nil ? tr("识别中") : voice.map { !$0.watch.ready ? tr("准备中…") : $0.gate.speaking ? tr("在听你说…") : tr("正在听") } ?? (phase == "active" ? clock : nil) ?? tr("点击打字")
-        let label = aside.isEmpty ? prompt : aside
-        if !finished && !running && !listening, let logo = whale.image {
-            title.image = logo
-        } else {
-            title.image = NSImage(systemSymbolName: finished ? "checkmark.circle.fill" : "waveform", accessibilityDescription: nil)
-        }
-        title.setAccessibilityLabel(tr("{状态}，{说明}", ["状态": state, "说明": label]))
-        title.toolTip = !notice.isEmpty ? notice : detail.isEmpty ? tr("输入指令") : detail
         let y = height - 31
-        let micX = width - (running ? 81 : 36)
-        // After a task the arrow stays while there is a log to open again.
-        let peeking = !editing && (running || tracing || (showReply || finished) && !log.string.isEmpty)
-        let right = (peeking ? micX - 24 : micX) - slot
-        unmark.isHidden = slot == 0
-        unmark.title = saving ? tr("这次没做好") : tr("收起标注")
-        unmark.setAccessibilityLabel(unmark.title)
-        unmark.toolTip = unmark.title
-        // The step's own line is cut at its end so the step and time beside it stay whole.
-        let bold: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12 * z, weight: .semibold), .foregroundColor: ink()]
-        let small: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11 * z, weight: .medium), .foregroundColor: ink(0.83)]
-        var shown = state
-        let room = right - 55 - ("   " + label as NSString).size(withAttributes: small).width / z
-        while beating, shown.count > 2, ("  " + shown as NSString).size(withAttributes: bold).width / z > room { shown = String(shown.dropLast(2)) + "…" }
-        title.lineBreakMode = .byTruncatingTail
-        let heading = NSMutableAttributedString(string: "  " + shown, attributes: bold)
-        heading.append(NSAttributedString(string: "   " + label, attributes: small))
-        title.attributedTitle = heading
-        unmark.frame = at(NSRect(x: right + 2, y: y + 2, width: saving ? 86 : 60, height: 24))
+        let full = [message, running ? clock : nil].compactMap { $0 }.joined(separator: " · ")
+        title.setAccessibilityLabel(full)
+        title.toolTip = full
+        title.attributedTitle = NSAttributedString(string: display, attributes: [
+            .font: font, .foregroundColor: error && showReply ? warm : ink(message == idle ? 0.65 : 1)])
         title.frame = at(NSRect(x: 14, y: y, width: right - 15, height: 28))
         title.isHidden = editing
-        // The bar's title is hidden while typing, so a notice shows in the empty box instead.
-        input.placeholder = editing ? notice.isEmpty && teach ? tr("只教我：想学哪一步？我圈出来你自己点") : notice : ""
+        input.placeholder = editing ? display : ""
+        input.toolTip = draft ? nil : full
+        input.setAccessibilityHelp(full)
         closeButton.frame = at(NSRect(x: 1, y: height - 16, width: 22, height: 22))
         stop.isHidden = !running
         stop.frame = at(NSRect(x: width - 49, y: y + 2, width: 42, height: 24))
-        whale.isHidden = !editing
-        let mark = NSRect(x: 14, y: y + 8, width: 16, height: 12)
-        whale.frame = at(mark)
+        resumeTask.isHidden = yieldId == nil
+        unmark.isHidden = !marking
+        let actionFrame = at(NSRect(x: rightEdge - action, y: y + 2, width: max(0, action - 4), height: 24))
+        resumeTask.frame = actionFrame
+        unmark.frame = actionFrame
+        expand.isHidden = !canRead
+        expand.title = showText ? tr("收起") : draft && showReply ? tr("新答") : tr("全文")
+        expand.setAccessibilityLabel(expand.title)
+        expand.toolTip = showText ? tr("收起") : message
+        expand.frame = at(NSRect(x: right, y: y + 2, width: room - right, height: 24))
         box.isHidden = !editing
-        send.isHidden = !editing
+        send.isHidden = !draft
+        mic.isHidden = draft
         let micLabel = listening || awaitingPermission ? tr("关闭麦克风") : tr("开启连续语音")
         mic.image = NSImage(systemSymbolName: listening ? "mic.fill" : "mic", accessibilityDescription: micLabel)
         mic.setAccessibilityLabel(micLabel)
         mic.toolTip = micLabel
         mic.contentTintColor = listening ? .systemRed : blue
-        mic.frame = at(NSRect(x: micX, y: y, width: 28, height: 28))
+        mic.frame = at(NSRect(x: rightEdge, y: y, width: 28, height: 28))
         peek.isHidden = !peeking
-        peek.frame = at(NSRect(x: micX - 24, y: y + 3, width: 22, height: 22))
+        peek.frame = at(NSRect(x: rightEdge - 24, y: y + 3, width: 22, height: 22))
         peek.image = NSImage(systemSymbolName: tracing ? "chevron.up.circle" : "chevron.down.circle", accessibilityDescription: tr("实时查看操作与代码"))
         drawer.isHidden = !tracing
         if editing {
-            let left: CGFloat = whale.image == nil ? 12 : mark.maxX - 4
             // The box shows exactly one to four whole lines, in real points; its top and bottom padding is outside it.
-            let visible = ceil(inputLine + inputExtra), line = at(NSRect(x: left, y: y + 23, width: right - 30 - left, height: 0))
+            let visible = ceil(inputLine + inputExtra), line = at(NSRect(x: 4, y: y + 23, width: inputWidth, height: 0))
             box.frame = NSRect(x: line.minX, y: line.minY - visible, width: line.width, height: visible)
             input.minSize = box.contentSize
             input.setFrameSize(NSSize(width: box.contentSize.width, height: max(input.frame.height, box.contentSize.height)))
             input.scrollRangeToVisible(input.selectedRange())
-            send.frame = at(NSRect(x: right - 29, y: y, width: 28, height: 28))
+            send.frame = mic.frame
         }
         transcript.isHidden = !showText
         if showText {
@@ -1958,7 +2020,7 @@ final class Deepfall: NSObject, NSApplicationDelegate {
             caption.minSize = transcript.contentSize
             caption.setFrameSize(NSSize(width: transcript.contentSize.width, height: max(contentHeight, captionHeight) * z))
             if changed {
-                caption.scroll(NSPoint(x: 0, y: max(0, contentHeight - captionHeight) * z))
+                caption.scroll(.zero)
             }
         }
         if !panel.isVisible { panel.orderFrontRegardless() }

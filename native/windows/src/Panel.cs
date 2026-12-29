@@ -1,7 +1,4 @@
-// The floating panel, a glass capsule like the Mac's (charcoal in the dark theme, frosted white in the light one):
-// the whale, one to four lines of input with history, then voice, stop, settings and fold. Status and the reply open
-// below it in the same card. The capsule's round ends and soft shadow need a transparent window; it is small, so
-// drawing it costs little. Its colours are the theme's resources (Look), so a theme switch repaints it in place.
+// The empty editor lends its line to the current message. The editable value is always the user's own text.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -32,16 +29,15 @@ namespace Deepfall
         public void OfficeChanged() => settings?.OfficeState();
         readonly Host host;
         readonly Hotkey hotkey = new Hotkey();
-        readonly TextBlock name;
+        readonly TextBlock teaching = new TextBlock { FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 7, 0) };
         Guide? guide;
         int asks;
         string? record;
         double teachAt;
         public bool Teaching { get; private set; }
         string? Mode => Teaching ? "teach" : null;
-        readonly TextBlock status = new TextBlock { FontSize = 13, TextWrapping = TextWrapping.Wrap, LineHeight = 20 };
         readonly TextBlock hint = new TextBlock { FontSize = 14.5, IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
-        readonly Ellipse dot = new Ellipse { Width = 8, Height = 8, Margin = new Thickness(1, 6, 10, 0), VerticalAlignment = VerticalAlignment.Top };
+        readonly Ellipse dot = new Ellipse { Width = 8, Height = 8, Margin = new Thickness(1, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
         readonly DropShadowEffect glow = new DropShadowEffect { ShadowDepth = 0, BlurRadius = 10, Opacity = 0.9 };
         // The theme's own text box template stays out: a bare caret and text on the capsule.
         readonly TextBox input = new TextBox { Style = new Style(typeof(TextBox)), MinLines = 1, MaxLines = 4, TextWrapping = TextWrapping.Wrap, AcceptsReturn = true, FontSize = 14.5,
@@ -49,13 +45,15 @@ namespace Deepfall
             VerticalAlignment = VerticalAlignment.Center, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, SelectionBrush = new SolidColorBrush(Look.Accent) };
         readonly TextBox reply = new TextBox { Style = new Style(typeof(TextBox)), IsReadOnly = true, TextWrapping = TextWrapping.Wrap, FontSize = 14.5, Background = Brushes.Transparent,
             BorderThickness = new Thickness(0), Padding = new Thickness(0), MaxHeight = 260, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            Visibility = Visibility.Collapsed, Margin = new Thickness(0, 8, 0, 0), SelectionBrush = new SolidColorBrush(Look.Accent) };
+            Margin = new Thickness(0, 8, 0, 0), SelectionBrush = new SolidColorBrush(Look.Accent) };
         readonly StackPanel more = new StackPanel { Margin = new Thickness(4, 0, 10, 14), Visibility = Visibility.Collapsed };
-        readonly DockPanel statusRow = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
-        readonly Ui.Button mic, stop, unmark;
-        readonly Ui.Button[] buttons;
-        // The card with its shadow margin, scaled whole by the panel's size (#618): WPF lays text and icons out again at that size.
+        const double BarWidth = 320;
         readonly Grid shell = new Grid();
+        readonly Ui.Button mic, stop, send, resume, expand, unmark;
+        readonly Ui.Button[] buttons;
+        string answer = "", preview = "";
+        bool answerWarn, composing;
+        bool Expanded => more.Visibility == Visibility.Visible;
         string breath = "";
         // The notice is a problem's; the notice is a finished task's receipt, gone after two seconds.
         bool warned, receipt;
@@ -163,49 +161,64 @@ namespace Deepfall
             WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent; ResizeMode = ResizeMode.NoResize; Topmost = true; ShowInTaskbar = false;
             FontFamily = Look.Font;
             TextOptions.SetTextFormattingMode(this, TextFormattingMode.Ideal);
-            Look.Use(status, TextBlock.ForegroundProperty, Look.Dim);
+            Look.Use(teaching, TextBlock.ForegroundProperty, Look.Busy);
             Look.Use(hint, TextBlock.ForegroundProperty, Look.Quiet);
             Look.Use(Look.Use(input, Control.ForegroundProperty, Look.Text), TextBoxBase.CaretBrushProperty, Look.Listen);
             Look.Use(reply, Control.ForegroundProperty, Look.Text);
             mic = Look.Round(Ui.SymbolRegular.Mic24, "语音（连续听，停顿自动发送）", ToggleVoice);
-            stop = Look.Round(Ui.SymbolRegular.RecordStop24, "停止当前任务", StopTask);
-            unmark = new Ui.Button { Tag = "收起标注", Focusable = false, FontSize = 12, Padding = new Thickness(6, 2, 6, 2), CornerRadius = new CornerRadius(12), Visibility = Visibility.Collapsed };
-            unmark.Click += (_, __) => {
-                if (guide?.IsVisible == true) guide.Clear();
-                else if (record != null) host.Send(new { action = "record", id = record });
-            };
-            // One row: whale, name, input (its hint behind it when empty), then the buttons.
-            var field = new Grid { Margin = new Thickness(0, 11, 6, 11) };
+            Ui.Button ActionButton(string label, Action click)
+            {
+                var button = new Ui.Button { Tag = label, ToolTip = Lang.Of(label), Content = Lang.Of(label), Focusable = false,
+                    FontSize = 12, Height = 28, Padding = new Thickness(7, 0, 7, 0), CornerRadius = new CornerRadius(14),
+                    Appearance = Ui.ControlAppearance.Transparent, BorderThickness = new Thickness(0) };
+                button.Click += (_, __) => click();
+                return button;
+            }
+            stop = ActionButton("停止", StopTask);
+            Look.Use(stop, Control.ForegroundProperty, Look.Warm);
+            resume = ActionButton("继续任务", Continue);
+            unmark = ActionButton("收起标注", () => guide?.Clear());
+            send = Look.Round(Ui.SymbolRegular.ArrowUp24, "发送", () => { if (!composing) Submit(input.Text, false); });
+            expand = ActionButton("全文", ToggleText);
+            foreach (var b in new[] { expand, resume, send }) Look.Use(b, Control.ForegroundProperty, Look.Busy);
+            // Keep the empty space around the editor available for dragging. The hint never handles a click.
+            var field = new Grid { Margin = new Thickness(0, 9, 4, 9) };
             field.Children.Add(hint);
             field.Children.Add(input);
-            var bar = new DockPanel { LastChildFill = true, MinHeight = 46 };
-            var whale = Look.Whale(17);
-            whale.Margin = new Thickness(4, 0, 10, 0);
-            name = Look.Use(new TextBlock { Text = "Deepfall", FontSize = 14.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) }, TextBlock.ForegroundProperty, Look.Text);
-            foreach (var e in new UIElement[] { whale, name }) { DockPanel.SetDock(e, Dock.Left); bar.Children.Add(e); }
-            buttons = new[] { Look.Round(Ui.SymbolRegular.ChevronUp24, "收起", Collapse), Look.Round(Ui.SymbolRegular.Settings24, "设置", FromGear), stop, mic, unmark };
+            var bar = new DockPanel { LastChildFill = true, MinHeight = 42 };
+            bar.Children.Add(teaching);
+            bar.Children.Add(dot);
+            buttons = new[] { stop, resume, mic, send, unmark, expand };
             foreach (var b in buttons)
             { b.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(b, Dock.Right); bar.Children.Add(b); }
             bar.Children.Add(field);
-            // Below the capsule, in the same card: a status line with its coloured dot, then the reply.
-            DockPanel.SetDock(dot, Dock.Left);
-            statusRow.Children.Add(dot);
-            statusRow.Children.Add(status);
             more.Children.Add(Look.Use(new Border { Height = 1 }, Border.BackgroundProperty, Look.Line));
-            more.Children.Add(statusRow);
             more.Children.Add(reply);
             var root = new StackPanel();
             root.Children.Add(bar);
             root.Children.Add(more);
             // The shadow sits on its own layer behind the card, so the text never goes through the effect.
-            var radius = new CornerRadius(23);
+            var radius = new CornerRadius(22);
             shell.Children.Add(Look.Use(Look.Use(new Border { CornerRadius = radius }, Border.BackgroundProperty, Look.Base), UIElement.EffectProperty, Look.Shadow));
             var card = new Border { Child = root, Padding = new Thickness(12, 0, 7, 0), CornerRadius = radius, BorderThickness = new Thickness(1) };
             shell.Children.Add(Look.Use(Look.Use(card, Border.BackgroundProperty, Look.Card), Border.BorderBrushProperty, Look.Edge));
             shell.MouseLeftButtonDown += (_, e) => { if (e.ButtonState == MouseButtonState.Pressed && pet == null) DragMove(); };
+            shell.ContextMenu = Menus.Build(this);
             Content = shell;
             Resize();
-            input.TextChanged += (_, __) => hint.Visibility = input.Text.Length == 0 ? Visibility.Visible : Visibility.Hidden;
+            input.TextChanged += (_, __) => Render();
+            TextCompositionManager.AddPreviewTextInputStartHandler(input, (_, __) => {
+                if (voice != null) CancelVoice();
+                composing = true;
+                Render();
+            });
+            TextCompositionManager.AddPreviewTextInputHandler(input, (_, __) => {
+                if (voice != null) CancelVoice();
+                composing = false;
+                Render();
+            });
+            input.LostKeyboardFocus += (_, __) => { if (composing) { composing = false; Render(); } };
+            reply.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { ToggleText(); e.Handled = true; } };
             input.PreviewKeyDown += OnKey;
             Closing += (_, e) => { e.Cancel = true; Collapse(); };
             // Beside the pet, a card that grows or moves to another monitor's scale is placed again; one with nothing left to show goes.
@@ -304,7 +317,7 @@ namespace Deepfall
             Native.GetWindowRect(hwnd, out var r);
             Native.SetWindowPos(hwnd, IntPtr.Zero, area.Left + (area.Right - area.Left - (r.Right - r.Left)) / 2, area.Top + (area.Bottom - area.Top) / 12, 0, 0, 0x0001 | 0x0004 | 0x0010);
         }
-        void Collapse() { CancelVoice(); Hide(); }
+        void Collapse() { CancelVoice(); more.Visibility = Visibility.Collapsed; Hide(); Render(); }
         void OnHotkey()
         {
             if (guide?.IsVisible == true) { guide.Clear(); return; }
@@ -317,7 +330,9 @@ namespace Deepfall
         // ---- typing ----
         void OnKey(object sender, KeyEventArgs e)
         {
-            if (e.Key == Key.Escape) { if (guide?.IsVisible == true) guide.Clear(); else Collapse(); e.Handled = true; }
+            // WPF tags the candidate picker’s Return, Escape and arrows as ImeProcessed.
+            if (composing || e.Key == Key.ImeProcessed) return;
+            if (e.Key == Key.Escape) { if (guide?.IsVisible == true) guide.Clear(); else if (Expanded) ToggleText(); else Collapse(); e.Handled = true; }
             else if (e.Key == Key.Enter && !Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) { Submit(input.Text, false); e.Handled = true; }
             else if ((e.Key == Key.Up && input.GetLineIndexFromCharacterIndex(input.CaretIndex) == 0 || e.Key == Key.Down && input.GetLineIndexFromCharacterIndex(input.CaretIndex) == input.LineCount - 1)
                 && history.Count > 0 && (input.Text.Length == 0 || browsing >= 0))
@@ -335,13 +350,16 @@ namespace Deepfall
             text = text.Trim();
             if (text.Length == 0) return;
             if (!Settled) { Say($"后台还没准备好，稍等一下再发。", true); return; }
-            if (!spoken) { input.Clear(); browsing = -1; }
+            answer = "";
+            more.Visibility = Visibility.Collapsed;
+            notice = null;
+            if (!spoken) { CancelVoice(); input.Clear(); browsing = -1; }
             history.Remove(text);
             history.Add(text);
             if (history.Count > 50) history.RemoveAt(0);
-            reply.Visibility = Visibility.Collapsed;
             record = null;
             submitted = true;
+            Render();
             var front = IsActive ? previous : Native.GetForegroundWindow();
             var names = FrontNames(front, out var pid);
             var frontmost = (!IsActive || pid == previousPid) && !Native.ToolWindow(front) && names.Length > 2 && names[2] is string id
@@ -353,6 +371,8 @@ namespace Deepfall
             if (!Teaching) Native.AllowSetForegroundWindow(Native.AsfwAny);
             if (IsActive && previous != IntPtr.Zero && pid == previousPid && voice == null) Native.SetForegroundWindow(previous);
         }
+        public string? SaveId => !Working && !submitted ? record : null;
+        public void SaveRecord(string? id) { if (id != null && id == SaveId) host.Send(new { action = "record", id }); }
         public void StopTask() { ClearGuide(); CancelVoice(); host.Send(new { action = "stop" }); }
         public void Continue() { if (yieldId != null) host.Send(new { action = "idle", id = yieldId }); }
 
@@ -431,7 +451,7 @@ namespace Deepfall
                     break;
                 case "mark":
                     if (Teaching && phase == "ready" && (int?)m["n"] == asks)
-                        (guide ??= new Guide(hotkey, Render)).PointAt(m, reply.Text);
+                        (guide ??= new Guide(hotkey, Render)).PointAt(m, answer);
                     break;
                 case "launch": Settings.Open(text); return; // The panel is outside the host job that ends on exit.
                 case "mouse": MouseAllowed = m["on"]?.Value<bool>() ?? true; settings?.Refresh(); break;
@@ -458,7 +478,10 @@ namespace Deepfall
                 case "done": Say($"已完成"); receipt = true; break;
                 // A session that never opened (no key, no account), as the host marks it, leaves nothing running.
                 case "error": answered = true; if (m["connecting"]?.Value<bool>() == true) phase = "off"; ShowReply(text, true); break;
-                case "unsent": if (input.Text.Length == 0) input.Text = text; Say($"这句没发出去，还在输入框里。", true); break;
+                case "unsent":
+                    if (input.Text.Length == 0 && !composing) { input.Text = text; Say($"这句没发出去，还在输入框里。", true); }
+                    else Say($"上一句没发出去，清空后按上键找回。", true);
+                    break;
                 case "voice":
                     if ((string?)m["id"] != pending || voice == null || !IsVisible) return;
                     pending = null;
@@ -510,7 +533,31 @@ namespace Deepfall
         }
 
         void Say(FormattableString text, bool warn = false) { notice = text; warned = warn; receipt = false; Render(); }
-        void ShowReply(string text, bool warn) { reply.Text = text; Look.Use(reply, Control.ForegroundProperty, warn ? Look.Warm : Look.Text); reply.Visibility = Visibility.Visible; Render(); }
+        void ShowReply(string text, bool warn)
+        {
+            answer = text;
+            answerWarn = warn;
+            notice = null;
+            more.Visibility = Visibility.Collapsed;
+            Render();
+        }
+        public bool HasReply => answer.Length != 0;
+        public void ReadReply() { if (HasReply) { Pop(); OpenText(answer); } }
+        void OpenText(string text)
+        {
+            reply.Text = text;
+            Look.Use(reply, Control.ForegroundProperty, text == answer && answerWarn || text != answer && warned ? Look.Warm : Look.Text);
+            more.Visibility = Visibility.Visible;
+            reply.ScrollToHome();
+            Render();
+        }
+        void ToggleText()
+        {
+            if (!Expanded) { OpenText(preview); return; }
+            more.Visibility = Visibility.Collapsed;
+            input.Focus();
+            Render();
+        }
         void Render()
         {
             if (pet != null)
@@ -518,11 +565,14 @@ namespace Deepfall
                 var (act, urgent) = Pet.Mood(phase, yieldId != null, voice?.Gate.Speaking == true, pending != null || heard.Count > 0, submitted, Updates.Pending, voice != null);
                 pet.Update(act, urgent, Working || guide?.IsVisible == true, guide?.Target ?? spot);
             }
-            var marking = guide?.IsVisible == true;
-            unmark.Tag = marking ? "收起标注" : "这次没做好";
-            unmark.Content = unmark.ToolTip = Lang.Of((string)unmark.Tag);
-            unmark.Visibility = !Working && (marking || record != null && !submitted) ? Visibility.Visible : Visibility.Collapsed;
+            var draft = composing || input.Text.Length != 0;
+            teaching.Text = Lang.Of("只教我");
+            teaching.Visibility = Teaching && guide?.IsVisible != true ? Visibility.Visible : Visibility.Collapsed;
+            unmark.Visibility = !Working && guide?.IsVisible == true ? Visibility.Visible : Visibility.Collapsed;
             stop.Visibility = Working ? Visibility.Visible : Visibility.Collapsed;
+            resume.Visibility = CanContinue ? Visibility.Visible : Visibility.Collapsed;
+            send.Visibility = draft && voice == null ? Visibility.Visible : Visibility.Collapsed;
+            mic.Visibility = send.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
             Look.Use(mic, Control.ForegroundProperty, voice != null ? Look.Listen : Look.Dim);
             var opening = pending == null && voice?.Ready == false;   // the microphone, not giving sound yet
             var listening = pending != null ? "识别中" : voice == null ? null : opening ? "准备中…" : voice.Gate.Speaking ? "在听你说…" : "正在听";
@@ -530,22 +580,37 @@ namespace Deepfall
             var busy = Working || phase == "paused";
             var t = (int)(clock.Elapsed.TotalSeconds - (started ?? 0));
             FormattableString time = t < 60 ? $"{t} 秒" : (FormattableString)$"{t / 60} 分 {t % 60:00} 秒";
-            name.Text = Title = Teaching ? Lang.Of("只教我") : "Deepfall";
-            hint.Text = Teaching && phase != "active" ? Lang.Of("想学哪一步？我圈出来你自己点") : Lang.T(phase != "active" || started == null ? $"点击打字，或按 {prefs.Hotkey} 说话" : steps > 0 ? $"第 {steps} 步 · 已用 {time}" : (FormattableString)$"已用 {time}");
-            status.Text = phase == "active" && (borrowing || borrowHint) ? Lang.Of("借一下你的鼠标，你一动我就停") : (listening ?? aside) is string now ? Lang.Of(now) : notice != null ? Lang.T(notice) : busy ? detail : "";
-            // The dot speaks the Mac's language: cyan listening, blue breathing at work, amber aside, warm on a problem.
-            var warn = listening == null && aside == null && notice != null && warned;
-            Look.Use(status, TextBlock.ForegroundProperty, warn ? Look.Warm : Look.Dim);
+            var borrowingNow = phase == "active" && (borrowing || borrowHint);
+            var idle = Lang.Of(Teaching ? "想学哪一步？我圈出来你自己点" : "想让我帮你做什么？");
+            preview = borrowingNow ? Lang.Of("借一下你的鼠标，你一动我就停") : aside != null ? Lang.Of(aside)
+                : notice != null ? Lang.T(notice) : HasReply ? answer : busy ? detail : listening != null ? Lang.Of(listening) : idle;
+            var warn = notice != null ? warned : HasReply && answerWarn;
+            var line = preview.TrimStart('\r', '\n').Split(new[] { '\r', '\n', '\u2028', '\u2029' }, 2)[0];
+            var multi = line != preview;
+            hint.Text = Expanded && reply.Text == preview ? idle : multi ? line + "…" : line;
+            hint.Visibility = draft ? Visibility.Hidden : Visibility.Visible;
+            Look.Use(hint, TextBlock.ForegroundProperty, !Expanded && warn ? Look.Warm : Expanded || preview == idle ? Look.Quiet : Look.Text);
+            var elapsed = Lang.T(steps > 0 ? $"第 {steps} 步 · 已用 {time}" : (FormattableString)$"已用 {time}");
+            input.ToolTip = started == null ? preview : preview + " · " + elapsed;
+            System.Windows.Automation.AutomationProperties.SetHelpText(input, preview);
+            dot.Visibility = busy || listening != null || warn ? Visibility.Visible : Visibility.Collapsed;
+            // Measure without the disclosure button. Its own appearance must not make the next layout oscillate.
+            var available = BarWidth - 21 - 4 - buttons.Where(b => b != expand && b.Visibility == Visibility.Visible)
+                .Sum(b => { b.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity)); return b.DesiredSize.Width; });
+            if (dot.Visibility == Visibility.Visible) available -= 17;
+            if (teaching.Visibility == Visibility.Visible) { teaching.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity)); available -= teaching.DesiredSize.Width; }
+            hint.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            var needsText = draft ? HasReply || notice != null || borrowingNow : multi || hint.DesiredSize.Width > available - 2;
+            expand.Visibility = Expanded || needsText ? Visibility.Visible : Visibility.Collapsed;
+            expand.Content = Lang.Of(Expanded ? "收起" : draft && HasReply ? "新答" : "全文");
+            expand.ToolTip = Expanded ? expand.Content : preview;
             var fill = listening != null ? (pending != null ? Look.Busy : voice!.Ready ? Look.Listen : Look.Quiet) : aside != null ? Look.Aside : warn ? Look.Warm : busy && notice == null ? Look.Busy : Look.Quiet;
             Look.Use(dot, Shape.FillProperty, fill);
             dot.Effect = fill == Look.Listen ? glow : null;
             glow.Color = Look.Of(Look.Listen);
             var mode = opening ? "ready" : pending != null || (busy && listening == null && aside == null && notice == null && phase == "active") ? "busy" : voice?.Gate.Speaking == true ? "voice" : "";
             if (mode != breath) { breath = mode; Look.Breathe(dot, mode == "ready" ? 1.2 : mode == "busy" ? 0.9 : mode == "voice" ? 0.45 : 0); }
-            statusRow.Visibility = status.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-            more.Visibility = statusRow.Visibility == Visibility.Visible || reply.Visibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
-            // With the pet on screen, a panel that has just run out of things to show goes away and the pet stays alone.
-            var empty = pet != null && !IsActive && input.Text.Length == 0 && voice == null && !Working && !submitted && more.Visibility == Visibility.Collapsed;
+            var empty = pet != null && !IsActive && !draft && voice == null && !busy && !submitted && !Expanded && !HasReply && notice == null;
             if (empty && !wasEmpty && IsVisible) Hide();
             wasEmpty = empty;
         }
@@ -599,7 +664,7 @@ namespace Deepfall
         public void SetLook(string look) { prefs.Appearance = look; prefs.Save(); Dress(); settings?.Refresh(); }
         public void ToggleLook() => SetLook(PetOn ? "capsule" : "bluebell");
         public bool Motion { get => prefs.MascotAnimate; set { prefs.MascotAnimate = value; prefs.Save(); pet?.Refresh(); } }
-        // The sizes from settings (#618), at once: the pet's window, and the panel scaled whole, 520 DIP wide at standard.
+        // The sizes from settings (#618), at once: the pet's window, and the panel scaled whole, 320 DIP wide at standard.
         public string PetSize { get => prefs.MascotSize is string v && Prefs.PetSizes.ContainsKey(v) ? v : "standard"; set { prefs.MascotSize = value; prefs.Save(); if (pet != null) pet.Zoom = Prefs.Zoom(Prefs.PetSizes, value); } }
         public string BarSize { get => prefs.BarSize is string v && Prefs.BarSizes.ContainsKey(v) ? v : "standard"; set { prefs.BarSize = value; prefs.Save(); Resize(); } }
         void Resize()
@@ -608,7 +673,7 @@ namespace Deepfall
             // The margin sits outside the transform, so it is scaled here with the window, as the anchor's inset is.
             (shell.LayoutTransform, shell.Margin) = (z == 1 ? Transform.Identity : new ScaleTransform(z, z), new Thickness(18 * z));
             // The capsule on screen keeps its centre, wherever it was put; beside the pet, Anchor places it again.
-            var w = (520 + 2 * 18) * z;
+            var w = (BarWidth + 2 * 18) * z;
             if (pet == null && IsVisible) Left -= (w - Width) / 2;
             Width = w;
         }
@@ -686,13 +751,6 @@ namespace Deepfall
             if (fresh && IsVisible && before == null) settings.Below(this);
             if (hostUp) host.Send(new { action = "settings" });
         }
-        // The gear: an old hint or answer folds away first, so the panel stays one capsule above the settings window.
-        void FromGear()
-        {
-            if (!Working && voice == null) { notice = null; reply.Visibility = Visibility.Collapsed; Render(); UpdateLayout(); }
-            OpenSettings(null);
-        }
-
         // ---- the theme: follow Windows (the default), light or dark, switched in place ----
         public string ThemeChoice => Theme.Normalize(prefs.Theme);
         public void SetTheme(string choice) { prefs.Theme = Theme.Normalize(choice); prefs.Save(); ApplyTheme(); }
@@ -706,6 +764,7 @@ namespace Deepfall
             Lang.Use(choice);
             host.Send(new { action = "lang", text = Lang.Now });
             foreach (var b in buttons) b.ToolTip = Lang.Of((string)b.Tag);
+            foreach (var b in new[] { stop, resume, unmark }) b.Content = b.ToolTip;
             pet?.Words();
             Render();
             // The settings window is built once in its words: another takes its place.
