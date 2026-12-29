@@ -9,6 +9,7 @@ using System.Linq;
 using System.Reflection;
 using System.Resources;
 using System.Text;
+using System.Text.RegularExpressions;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -22,6 +23,7 @@ namespace Deepfall
         public static string Local => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         public static string Data => Path.Combine(Local, "Deepfall", "Data");
         public static string InstallRoot => Path.Combine(Local, PackId);
+        public static string PortableFolder => Path.GetDirectoryName(AppDomain.CurrentDomain.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar))!;
         public static string Home => Path.Combine(Data, "home");
         public static string Voice => Path.Combine(Data, "tmp-voice");
         public static string Pnpm => Path.Combine(Data, "pnpm");
@@ -29,6 +31,92 @@ namespace Deepfall
         public static string Log => Path.Combine(Home, "logs", "host.log");
         public static bool Inside(string path, string root) =>
             Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar).StartsWith(Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // Shared by installed and portable copies. The uninstaller owns neither a
+    // user-selected path nor the contents of cwd (sometimes the only copy).
+    static class Cleanup
+    {
+        // Directory.Exists alone hides access failures and broken junctions.
+        static FileAttributes? Attributes(string path)
+        {
+            try { return File.GetAttributes(path); }
+            catch (FileNotFoundException) { return null; }
+            catch (DirectoryNotFoundException) { return null; }
+        }
+        public static void Check(string path)
+        {
+            for (string? p = Path.GetFullPath(path); p != null; p = Path.GetDirectoryName(p))
+                if ((Attributes(p) & FileAttributes.ReparsePoint) == FileAttributes.ReparsePoint)
+                    throw new IOException("Redirected path");
+        }
+        static void Remove(string path)
+        {
+            Check(path);
+            var attr = Attributes(path);
+            if (attr == null) return;
+            // Directory.Delete on Windows unlinks nested junctions without following them.
+            if (attr.Value.HasFlag(FileAttributes.Directory)) Directory.Delete(path, true);
+            else File.Delete(path);
+            if (Attributes(path) != null) throw new IOException("File still present");
+        }
+        static void Empty(string path)
+        {
+            Check(path);
+            if (Directory.Exists(path) && !Directory.EnumerateFileSystemEntries(path).Any()) Directory.Delete(path);
+        }
+        static IEnumerable<string> Matching(string parent, string pattern)
+        {
+            Check(parent);
+            if (!Directory.Exists(parent)) yield break;
+            foreach (var path in Directory.GetFileSystemEntries(parent))
+                if (Regex.IsMatch(Path.GetFileName(path), pattern)) yield return path;
+        }
+        static void Reports(string folder)
+        {
+            foreach (var path in Matching(folder, @"^\d{4}-\d\d-\d\dT\d\d-\d\d-\d\dZ-[a-zA-Z0-9]{6}$"))
+            {
+                Check(path);
+                var raw = Path.Combine(path, "原始记录.jsonl");
+                var log = Path.Combine(path, "过程.md");
+                if (!File.Exists(raw) || !File.Exists(log)) continue;
+                var images = Path.Combine(path, "截图");
+                foreach (var image in Matching(images, @"^screen-[0-9]+\.(png|jpg|webp|gif)$"))
+                    if (File.Exists(image)) Remove(image);
+                Empty(images);
+                Remove(raw);
+                Remove(log);
+                Empty(path);
+            }
+            Empty(folder);
+        }
+        public static bool Clear(string root)
+        {
+            if (!Path.IsPathRooted(root)) throw new IOException("Missing local data folder");
+            var data = Path.Combine(root, "Data");
+            var home = Path.Combine(data, "home");
+            var profiles = Path.Combine(home, "profiles");
+            Check(profiles);
+            Reports(Path.Combine(data, "没做好的"));
+            var voice = Path.Combine(data, "tmp-voice");
+            foreach (var wav in Matching(voice, @"^deepfall-voice-[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}\.wav$"))
+                if (File.Exists(wav)) Remove(wav);
+            var skins = Path.Combine(data, "skins");
+            foreach (var skin in Matching(skins, @"^(\.staging-)?[a-f0-9]{32}$")) Remove(skin);
+            foreach (var spill in Matching(home, @"^deepfall-spill-[0-9]+-[a-f0-9-]{36}$")) Remove(spill);
+            foreach (var name in new[] { "logs", "sessions", "cache", "storage", "storages", "attachments", ".credentials.yaml" })
+                Remove(Path.Combine(home, name));
+            Remove(Path.Combine(profiles, "deepfall"));
+            Remove(Path.Combine(data, "panel.json"));
+            Remove(Path.Combine(data, "pnpm"));
+            foreach (var dir in new[] { profiles, Path.Combine(home, "agents"), home, skins, voice, Path.Combine(data, "cwd"), data })
+                Empty(dir);
+            foreach (var name in new[] { "Runtime", "office-venv", "office-venv.part", "office-venv.x" })
+                Remove(Path.Combine(root, name));
+            foreach (var old in Matching(root, @"^\.x-[a-f0-9]{8}$")) Remove(old);
+            Empty(root);
+            return Attributes(root) == null;
+        }
     }
 
     // What the build put into this program (packaging/build-windows.ps1): the source names no address.

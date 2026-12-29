@@ -126,6 +126,15 @@ namespace Deepfall
         // the SHA-256 that project publishes, and the packages pinned in the plugin's src/office.txt, each checked by pip
         // against PyPI's; wheels only. In English the official source always goes first. Beside Runtime, shared by the installed and the portable app; uninstalling the app keeps it.
         public static string Office => Environment.GetEnvironmentVariable("DEEPFALL_OFFICE_VENV") is string v && v != "" ? v : Path.Combine(Paths.Local, "Deepfall", "office-venv");
+        public static bool OwnOffice
+        {
+            get
+            {
+                if (Office != Path.Combine(Paths.Local, "Deepfall", "office-venv")) return false;
+                try { Cleanup.Check(Office); Cleanup.Check(Office + ".part"); Cleanup.Check(Office + ".x"); return true; }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { return false; }
+            }
+        }
         const string Python = "20261215/cpython-3.14.11%2B20261215-x86_64-pc-windows-msvc-install_only_stripped.tar.gz";
         const string PythonSha = "2f672c11688b2da2978d8cdad544ae6b8260e015a913f0890b57855da0d7a69d";
         static readonly string[] PythonSources = { "https://github.com/astral-sh/python-build-standalone/releases/download/",
@@ -174,7 +183,7 @@ namespace Deepfall
             try { if (Directory.Exists(Office)) Directory.Move(Office, aside); }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { return false; }
             Remove(aside);
-            return true;
+            return !Directory.Exists(aside) && !Directory.Exists(Office);
         }
 
         // A child of a job of its own (cancelling ends it and its children, never the engine's npm), without any key, its output in the host log.
