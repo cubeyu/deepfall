@@ -1943,6 +1943,11 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         case "unsent":
             submitted = false
             if input.string.isEmpty && !input.hasMarkedText() { input.string = text }
+            else if data["combined"] as? Bool == true {
+                input.remember(text)
+                note(tr("未发送，按 ↑ 找回完整内容。"))
+                return
+            }
             note(tr("{动作} · 未发送", ["动作": input.history.last ?? tr("快捷动作")]))
             return
         case "memo": memo = data["items"] as? [String] ?? []; settings.changed(); return

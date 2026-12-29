@@ -101,6 +101,7 @@
 "知道了" = "Got it";
 "撤销" = "Undo";
 "{动作} · 未发送" = "{动作} · not sent";
+"未发送，按 ↑ 找回完整内容。" = "Not sent. Press ↑ to recall the full text.";
 "放进输入框了，等手上这件做完再发" = "I put it in the input box. Send it when this one's done.";
 "「{填空}」还空着" = "“{填空}” is still empty";
 "剪贴板里没有合适的文字，可以直接把内容打在这里" = "There's no text on the clipboard to use. Type it here instead.";

@@ -41,7 +41,7 @@ export const inject = ['agents', 'tools', 'systemPrompt', 'llm']
 const stopPhrase = /^(?:(停|停止|停下|别动|取消)(?:\s+\1){0,2}|(?:please[\s,.!]+)?(stop(?:\s+(?:it|that|now))?|cancel(?:\s+(?:it|that))?|abort|halt|never\s?mind)(?:[\s,.!]+(?:please|\2)){0,3})$/iu
 const stopping = (text?: string) => stopPhrase.test((text ?? '').normalize('NFKC').trim().replace(/[。！!.?？]+$/u, ''))
 type Action = 'submit' | 'start' | 'stop' | 'pause' | 'redirect' | 'resume' | 'disable'
-type Input = { action: Action; text?: string; at?: number; only?: boolean }
+type Input = { action: Action; text?: string; at?: number; only?: boolean; handoff?: (send: (line: string) => void) => void }
 
 // Settings installs a private Python (bin/deepfall office, Runtime.cs).
 const officeHome = process.env.DEEPFALL_OFFICE_VENV || (win ? join(process.env.LOCALAPPDATA || '.', 'Deepfall', 'office-venv') : join(homedir(), '.local/share/deepfall/office-venv'))
@@ -390,7 +390,7 @@ export function apply(ctx: Context) {
         if (!current) throw Error(tr('请先选好模型。'))
         checkRoutes(ctx, current)
       }
-      await controller.command(agent, action, text, request.at, request.only)
+      await controller.command(agent, action, text, request.at, request.only, request.handoff)
       if (action === 'disable') notices.delete(agent)
     }
     const status = await controller.settled(agent)
@@ -459,7 +459,7 @@ export function apply(ctx: Context) {
   }
   // Another model or thinking level: the open session is really closed first, then the choice is kept, then told. One that will
   // not settle keeps everything as it was. Whatever arrives meanwhile waits here, for the new session.
-  let changing: Promise<boolean> | undefined, changes = 0
+  let changing: Promise<boolean> | undefined
   // A restart is on its way: nothing new begins, neither with what is about to go nor with what comes after it.
   let restarting = false
   async function change(next: Parameters<typeof settings.set>[0], kept: string) {
@@ -471,7 +471,6 @@ export function apply(ctx: Context) {
       await pushState()
       return true
     }
-    changes++
     await end().catch(() => undefined)
     const closed = !session
     if (closed) await settings.set(next)
@@ -523,17 +522,52 @@ export function apply(ctx: Context) {
     const label = sourceName(target, route, true)
     return say(tr(same ? '{模型} · 已在用' : '{模型} · 新对话', { 模型:label }), true)
   }
-  // One not-yet-submitted instruction owns the balance wait. It can receive edits, never another wake.
-  type Draft = { revision: number, text: string, mode?: string, id?: string, n?: number, only?: boolean, review?: boolean }
-  let checking: Draft | undefined
-  const onPanel = async ({ action, text, id, only, mode, n }: { action: string, text?: string, id?: string, only?: boolean, mode?: string, n?: number }) => {
+  // From receipt through the last wait inside the controller, only one instruction owns the next wake.
+  type Message = { action: string, text?: string, id?: string, only?: boolean, mode?: string, n?: number }
+  type Draft = Message & { text: string, at: number, review?: boolean }
+  let pending: Draft | undefined
+  const onPanel = async (message: Message) => {
+    const { action, text, id, only, mode, n } = message
+    if (action === 'stop' || action === 'submit' && stopping(text)) {
+      pending = undefined
+      listening?.abort()
+      // Opening has no live turn yet. Closing already owns the controller's stop.
+      if (closing) return panel.send({ type:'reply', text:'', stopped:true })
+      if (opening) {
+        ++epoch
+        return panel.send({ type:'status', phase:'off', detail:tr('随时开始'), stopped:true })
+      }
+      return receive({ action:'stop' })
+    }
+    if (action !== 'submit') {
+      if (pending && ['quick','model','thinking','restart','leave','disable','pause','resume'].includes(action)) pending.review = true
+      return receive(message)
+    }
+    if (!text?.trim()) return
+    if (pending) {
+      // Only typed additions in the same mode may run together. Return other combinations for review.
+      pending.text += '\n' + text
+      pending.n = n
+      if (only || pending.only || id || pending.id || mode !== pending.mode) pending.review = true
+      return
+    }
+    const draft = pending = { ...message, text, at:Date.now() }
+    try { await receive(message, draft) }
+    finally {
+      if (pending === draft) {
+        pending = undefined
+        panel.send({ type:'unsent', text:draft.text, combined:draft.text !== text })
+      }
+    }
+  }
+  async function receive({ action, text, id, only, mode }: Message, draft?: Draft) {
     let changed = true
-    while (changing || closing) {
-      if (changing) changed = await changing
+    while (action !== 'stop' && (changing || closing)) {
+      if (changing) changed = await changing && changed
       else await closing
     }
+    if (draft && (pending !== draft || draft.review || !changed || restarting)) return
     if (action === 'quick') {
-      if (checking?.revision === epoch) checking.review = true
       // Only the native panel sends a menu ID. Never infer a setting from a task, tool result or saved action.
       const taken = quick(text ?? '').catch(() => {
         panel.send({ type:'quick', text:tr('未能确认模型，请在设置里查看。') })
@@ -557,7 +591,7 @@ export function apply(ctx: Context) {
     // The input box opened: open and warm the private session while the user
     // types, with no model request; a submit then awaits the same opening.
     if (action === 'shown') {
-      if (checking?.revision === epoch) return // prewarming must not end a pending instruction
+      if (pending) return // prewarming must not end a pending instruction
       if (opening) await opening.catch(() => undefined)
       const view = session && controller.status(session.agent)
       if (stale() || changesMode(mode) && (view?.phase === 'ready' || view?.phase === 'paused' && !view.yieldId)) { lastDoneAt = 0; await end().catch(() => undefined) }
@@ -686,7 +720,6 @@ export function apply(ctx: Context) {
       listening?.abort()
       restarting = true
       left = reading = undefined
-      changes++
       await end().catch(() => undefined)
       if (action === 'leave') {
         const gone = text === 'custom' ? text : 'trial'
@@ -743,72 +776,56 @@ export function apply(ctx: Context) {
       return
     }
     if (!['submit','pause','stop','resume'].includes(action)) return
-    // Received now: the base of the instruction's "today", however long the session takes to open.
-    const at = Date.now()
-    // The stop button also drops a transcription the panel has already given up.
-    if (action === 'stop') listening?.abort()
-    const stop = action === 'stop' || action === 'pause' || (action === 'submit' && stopping(text))
-    if (action === 'submit' && !text?.trim()) return
-    if (action === 'submit' && !stop && (!changed || restarting)) return panel.send({ type:'unsent', text })
-    if (action === 'submit' && !stop && checking?.revision === epoch) {
-      checking.text += '\n' + text
-      checking.n = n
-      // One-tap actions, a different input source or mode: return both lines for review.
-      if (only || checking.only || id !== checking.id || id === 'prompt' || mode !== checking.mode) checking.review = true
-      return
-    }
+    const stop = action === 'stop' || action === 'pause'
     const revision = ++epoch
-    // Nothing to stop: the panel's sent line is answered with the idle state.
+    const current = () => revision === epoch && (!draft || pending === draft && !draft.review)
     const stopped = () => panel.send({type:'status', phase:'off', detail:tr('随时开始'), stopped:true})
-    // Overtaken before it reached a session: by a newer line or a stop it is dropped, by a change of model it goes back.
-    const seen = changes, late = () => { if (seen !== changes && action === 'submit' && !stop) panel.send({ type:'unsent', text }) }
     if (stop && !opening && !session) return stopped()
     // Ten idle minutes after the last task: drop the old screenshots and start clean
     // (already done when the input box opened, which also warms the new session).
     // The mode is locked as the line is taken: the other mode starts a new session, only from a settled one, never as a redirect.
-    if (action === 'submit' && !stop) {
+    if (draft) {
       if (opening) await opening.catch(() => undefined)
-      if (revision !== epoch) return late()
+      if (!current()) return
       const other = changesMode(mode), view = session && controller.status(session.agent)
       if (other && !(view?.phase === 'ready' || view?.phase === 'paused' && !view.yieldId)) return panel.send({ type:'error', text:tr('上一件还没停稳，这句没发出去。等它停下再发。') })
-      const draft: Draft = { revision, text:text!, mode, id, n, only }
-      const none = await over(other, draft)
-      if (checking === draft) checking = undefined
-      text = draft.text
-      if (revision !== epoch) return late()
-      if (none) panel.send({ type:'error', text:none })
-      if (none || draft.review) return panel.send({ type:'unsent', text })
+      const none = await over(other)
+      if (!current()) return
+      if (none) return panel.send({ type:'error', text:none })
       if (stale() || other) {
         lastDoneAt = 0
         await end(revision)
-        if (revision !== epoch) return late()
+        if (!current()) return
       }
-      asked = draft.n
     }
     if (action === 'submit' || stop) panel.send({type:'reply',text:''})
     // An error right after this line means the model was never reached; see send in panel.ts.
     if (!opening && !session) {
       const model = (await inUse())?.name ?? tr('模型')
-      if (revision !== epoch) return late()
+      if (!current()) return
       panel.send({type:'status',phase:'active',detail:tr('连接 {模型}…', { 模型: model }),next:true,connecting:true})
     }
     // A stop and the next submit can arrive in the same pipe read. Cancel the
     // live turn before yielding, or the newer epoch would skip that stop.
     const agent = stop && session && !opening ? session.agent : await activeAgent(mode === 'teach')
-    if (revision !== epoch) return late()
+    if (!current()) return
     if (agent !== session?.agent) return stop && !session ? stopped() : undefined
-    if (action === 'submit' && !stop && teach !== (mode === 'teach')) throw Error(tr('会话模式已变，这句没发出去。'))
-    if (action === 'submit' && !stop) {
+    if (draft && teach !== (mode === 'teach')) throw Error(tr('会话模式已变，这句没发出去。'))
+    // Take the latest text synchronously, after halt and checkReady, exactly when followup can accept it.
+    const view = controller.status(agent)
+    const handoff = draft && ((send: (line: string) => void) => {
+      if (!current() || agent !== session?.agent) throw new Unsent()
       clearTimeout(idle)
-      const view = controller.status(agent)
+      asked = draft.n
       if (!task || view.phase === 'ready' || view.phase === 'paused' && !view.yieldId) task = { from:agent.session.seq, id:agent.session.id + '/' + revision }
-    }
-    const state = await command(agent, { action: action as Action, text, at, only: only === true && action === 'submit' && !stop }, new AbortController().signal)
+      send(draft.text)
+      pending = undefined
+    })
+    const state = await command(agent, { action:action as Action, text, at:draft?.at, only:!!draft && only === true, handoff }, new AbortController().signal)
       .catch(e => { if (e instanceof Unsent) return; throw e })
     if (revision !== epoch) return
     if (agent !== session?.agent) return stop && !session ? stopped() : undefined
-    if (!state) return panel.send({ type:'unsent', text })
-    if (action !== 'submit' || stop) panel.send({type:'status', ...state, stopped:stop})
+    if (state && !draft) panel.send({type:'status', ...state, stopped:stop})
   }
   let watching: ReturnType<typeof setInterval> | undefined
   let trying: AbortController | undefined
@@ -856,15 +873,11 @@ export function apply(ctx: Context) {
   // The other of 只教我 and doing it takes a session of its own.
   const changesMode = (mode?: string) => !!session && teach !== (mode === 'teach')
   // Nothing new begins once the day's time is used up, until the relay's own midnight. What is under way is finished.
-  const over = async (anew: boolean, draft?: Draft) => {
+  const over = async (anew: boolean) => {
     if (!anew && session && controller.continues(session.agent)) return
     if ((session ? vendor : await inUse())?.id !== 'trial') return
     if (session && controller.status(session.agent).phase === 'stopping') await controller.settled(session.agent)
-    let info = left
-    if (typeof info !== 'object' || !(info.resets * 1000 > Date.now())) {
-      if (draft?.revision === epoch) checking = draft
-      info = await readTrial()
-    }
+    const info = typeof left === 'object' && left.resets * 1000 > Date.now() ? left : await readTrial()
     const fault = trialFailure(info)
     if (fault) return complaint(trial!, { fault })
   }
