@@ -58,6 +58,7 @@ namespace Deepfall
         // another is no change of mind. Another maker picked, a skip, a deletion or a newer check ends it unsaved.
         static int asking;
         static Maker? checking;
+        public bool Connecting => checking != null || code.Text.Length > 0 || first.Text.Length > 0 || picked != null && picked != Maker.Of(panel.Vendor);
         int Check(Maker? m) { checking = m; panel.Unqueue(); return ++asking; }
         bool picking;   // a click that has just been taken as another maker's
         // The runtime's preparation (or a failure to start) as the status line has it, with cancel and retry.

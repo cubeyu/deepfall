@@ -148,14 +148,34 @@ namespace Deepfall
             var save = Item("这次没做好", Ui.SymbolRegular.Save24, () => panel.SaveRecord(saveId));
             var read = Item("查看回复", Ui.SymbolRegular.Document24, panel.ReadReply);
             var look = Item("", Ui.SymbolRegular.Emoji24, panel.ToggleLook);
+            var quick = new MenuItem { Tag = "模型与大小" };
+            MenuItem Choice(string label, string key, bool selected)
+            {
+                var row = new MenuItem { Header = label, IsChecked = selected };
+                row.Click += (_, __) => panel.ChooseQuick(key);
+                return row;
+            }
             var menu = new ContextMenu { FontFamily = Look.Font, MinWidth = 200 };
             foreach (var i in new object[] { Item("显示或收起小窗", Ui.SymbolRegular.Window24, () => panel.Toggle(false)), Item(Pet.Glance, Ui.SymbolRegular.Eye24, panel.Glance),
-                guide, read, save, new Separator(), resume, stop, new Separator(), look,
+                guide, read, save, new Separator(), resume, stop, new Separator(), look, quick,
                 Item("设置…", Ui.SymbolRegular.Settings24, () => panel.OpenSettings(null)), Item("重启后台", Ui.SymbolRegular.ArrowClockwise24, panel.RestartHost), new Separator(),
                 Item("退出 Deepfall", Ui.SymbolRegular.Power24, panel.Quit) })
                 menu.Items.Add(i);
             menu.Opened += (_, __) =>
             {
+                quick.Items.Clear();
+                foreach (var row in panel.Choices)
+                    if ((string?)row["label"] is string label && (string?)row["key"] is string key)
+                        quick.Items.Add(Choice(label, key, (bool?)row["checked"] == true));
+                if (quick.Items.Count == 0) quick.Items.Add(Item("连接模型…", Ui.SymbolRegular.Settings24, () => panel.OpenSettings("account")));
+                quick.Items.Add(new Separator());
+                foreach (var (prefix, title, sizes) in PanelWindow.Sizes)
+                {
+                    var group = new MenuItem { Header = Lang.Of(title) };
+                    foreach (var size in sizes)
+                        group.Items.Add(Choice(Lang.Of(size.name), prefix + size.key, size.key == (prefix == "pet." ? panel.PetSize : panel.BarSize)));
+                    quick.Items.Add(group);
+                }
                 guide.IsChecked = panel.Teaching;
                 saveId = panel.SaveId;
                 save.Visibility = saveId == null ? Visibility.Collapsed : Visibility.Visible;
