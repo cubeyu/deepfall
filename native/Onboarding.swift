@@ -8,7 +8,7 @@ import SwiftUI
 // The number is what is saved, so each keeps the one it had when a card was added: the invite is the seventh and shows second.
 enum Card: Int, Comparable {
     case welcome, account, permissions, hotkey, trial = 5, invite
-    static let shown: [Card] = [.welcome] + (Setup.invites ? [.invite] : []) + [.account, .permissions, .hotkey, .trial]
+    static let shown: [Card] = [.welcome] + (Setup.relay != nil ? [.invite] : []) + [.account, .permissions, .hotkey, .trial]
     var place: Int { Card.shown.firstIndex(of: self) ?? 0 }
     static func < (a: Card, b: Card) -> Bool { a.place < b.place }
     var label: String { [tr("欢迎"), tr("连接"), tr("权限"), tr("唤醒"), tr("试跑"), tr("邀请码")][rawValue > 4 ? rawValue - 1 : rawValue] }

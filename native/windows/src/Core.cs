@@ -319,8 +319,6 @@ namespace Deepfall
         public static readonly Maker[] All = (Relay.Length > 0 ? own.Append(Trial) : own).Append(Custom).ToArray();
         // One a user can be moved to unasked.
         public bool Own => this != Trial && this != Custom;
-        // The first start offers it, but not where OpenAI does not serve.
-        public static bool Offered => Relay.Length > 0 && !(Native.Region() is "CN" or "HK" or "MO");
         public FormattableString Place => Target.EndsWith("-intl") ? $"海外" : (FormattableString)$"国内";   // which of Kimi's two
         public bool Stored => !string.IsNullOrEmpty(Native.ReadSecret(Target));
         // A maker by its id: of Kimi's two, the one with a key, else the first.
