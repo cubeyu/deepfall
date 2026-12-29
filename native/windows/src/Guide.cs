@@ -67,7 +67,8 @@ namespace Deepfall
             line.Text = text;
             hwnd = new WindowInteropHelper(this).EnsureHandle();
             Native.ExStyle(hwnd, Native.ExToolWindow | Native.ExTransparent | Native.ExNoActivate, 0);
-            if (!SetWindowDisplayAffinity(hwnd, 0x11) || !input.Watch(true, mouseOnly: true)) return;
+            SetWindowDisplayAffinity(hwnd, 0x11); // Best effort. DSH captures the target window separately.
+            if (!input.Watch(true, mouseOnly: true)) return;
             Opacity = 0;
             Show();
             age.Restart();
