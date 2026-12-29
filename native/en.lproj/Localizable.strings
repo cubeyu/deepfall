@@ -4,7 +4,10 @@
 "想让我帮你做什么？" = "What can I do for you?";
 "输入指令" = "Type a request";
 "输入电脑操作指令" = "Tell Deepfall what to do";
-"点击打字" = "Click to type";
+"全文" = "More";
+"新答" = "Reply";
+"收起" = "Less";
+"查看回复" = "View reply";
 "准备中…" = "Getting ready…";
 "正在听" = "Listening";
 "在听你说…" = "I'm listening…";
