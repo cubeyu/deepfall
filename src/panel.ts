@@ -36,7 +36,7 @@ const packed = (app: string) => {
 // A newer installed app carrying its package upgrades this plugin: undefined
 // hands over to it, unless that build failed to upgrade before. Only the host
 // of the login item's profile hands over, the one profile that app upgrades.
-const loginHome = () => {
+export const loginHome = () => {
   try { return execFileSync('/usr/bin/plutil', ['-extract', 'EnvironmentVariables.DEEPFALL_HOME', 'raw', '-o', '-', join(homedir(), 'Library/LaunchAgents/app.deepfall.host.plist')], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() }
   catch { return join(homedir(), 'Library/Application Support/Deepfall/home') }
 }

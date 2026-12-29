@@ -24,6 +24,14 @@
     path: !!js process.env.DEEPFALL_CREDENTIALS_PATH || undefined
 - id: session-title-llm
   disabled: true
+# The panel uses in-memory sessions. Persisted checkpoints would also keep the first window read.
+- id: session-projection-cache
+  disabled: true
+- id: spill-local
+  config:
+    root: !!js dshHomePath('deepfall-spill-' + process.pid + '-' + crypto.randomUUID())
+    # Even with an explicit root the default sweep searches the system temp folder.
+    cleanupPeriodDays: 0
 # Deepfall's own settings never need DSH's live reload of hand-edited profile files, which can hold a stop during startup for 5 s.
 - id: hmr
   disabled: true

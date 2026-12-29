@@ -1524,7 +1524,7 @@ final class Deepfall: NSObject, NSApplicationDelegate {
     @objc func choose(_ sender: NSMenuItem) {
         guard let action = sender.representedObject as? String else { return }
         switch action {
-        case "teach": teach.toggle(); guide.clear(); emit("shown"); teachAt = ProcessInfo.processInfo.systemUptime; say(teach ? tr("只教我：我只圈出来不动手，你自己点") : tr("回到替你操作"))
+        case "teach": teach.toggle(); teachAt = ProcessInfo.processInfo.systemUptime; guide.clear(); emit("shown"); say(teach ? tr("只教我：我只圈出来不动手，你自己点") : tr("回到替你操作"))
         case "settings": openSettings()
         case "toggle": if hidden { edit() } else { collapse() }
         case "stop": stopNow()
@@ -1580,13 +1580,15 @@ final class Deepfall: NSObject, NSApplicationDelegate {
         case "mouse": mouse = data["on"] as? Bool; return
         case "borrow": borrow(phase == "active" && data["on"] as? Bool == true, typing: data["typing"] as? Bool == true)
         case "record":
+            guard let id = data["id"] as? String, id == record else { return }
             if let dir = data["dir"] as? String { NSWorkspace.shared.open(URL(fileURLWithPath: dir, isDirectory: true)) }
-            else { record = nil }
+            else if data["retry"] as? Bool != true { record = nil }
             say(text)
         case "status":
             if let id = data["record"] as? String { record = id }
             let wasYielding = yieldId != nil
             phase = data["phase"] as? String ?? phase
+            if phase == "off" || phase == "active" { record = nil }
             if phase == "ready" || phase == "off" { globalPause = false }
             yields = data["yields"] as? Int ?? 0
             target = data["target"] as? String

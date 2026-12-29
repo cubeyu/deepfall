@@ -1,22 +1,31 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, readdir, rm, rmdir, unlink, writeFile } from 'node:fs/promises'
 import { existsSync, realpathSync } from 'node:fs'
 import { homedir, release } from 'node:os'
-import { join, relative, resolve, sep } from 'node:path'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { loginHome } from './panel.ts'
 import { win } from './win.ts'
 import { lang, tr } from './lang.ts'
 
 const data = win ? join(process.env.LOCALAPPDATA ?? '', 'Deepfall', 'Data') : join(homedir(), 'Library/Application Support/Deepfall')
-const home = join(data, 'home')
+const standard = join(data, 'home')
+const exportsDir = join(data, '没做好的')
+const home = resolve(process.env.DSH_HOME || '.')
 const same = (a: string, b: string) => !relative(a, b)
+const inside = (a: string, b: string) => {
+  const path = relative(a, b)
+  return !isAbsolute(path) && path !== '..' && !path.startsWith('..' + sep)
+}
 // Never follow a redirected home, attachment parent, or export folder into somebody else's files.
-function privateHome() {
-  if (!process.env.DSH_HOME || !same(resolve(process.env.DSH_HOME), home) || !same(realpathSync(home), home)) return false
+function privateHome(exporting = false) {
+  if (!process.env.DSH_HOME || !same(realpathSync(home), home)) return false
+  // A custom installation registered by the Mac installer is a read source only.
+  if (!same(home, standard) && !(exporting && !win && same(home, loginHome()))) return false
   for (const dir of [join(homedir(), '.dsh'), process.env.DAILY_DSH_HOME]) {
     if (!dir) continue
     const path = existsSync(dir) ? realpathSync(dir) : resolve(dir)
-    if (same(path, home) || path.startsWith(home + sep) || home.startsWith(path + sep)) return false
+    if (inside(path, home) || inside(home, path) || exporting && (inside(path, exportsDir) || inside(exportsDir, path))) return false
   }
   return true
 }
@@ -24,30 +33,63 @@ function local(path: string) {
   if (existsSync(path) && !same(realpathSync(path), path)) throw Error('Redirected directory')
   return path
 }
-export async function clearImages() {
-  if (!privateHome()) return
+// DSH's general sweep deletes every plain file in a session folder. Leave foreign files,
+// redirected directories, and other live hosts alone, even during a restart.
+async function clearSpills() {
+  for (const root of await readdir(home, { withFileTypes: true })) {
+    const match = /^deepfall-spill-([1-9]\d{0,9})-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.exec(root.name)
+    if (!match || !root.isDirectory()) continue
+    const pid = Number(match[1])
+    if (pid !== process.pid) {
+      try { process.kill(pid, 0); continue } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ESRCH') continue }
+    }
+    const path = local(join(home, root.name))
+    for (const session of await readdir(path, { withFileTypes: true })) {
+      if (!session.isDirectory() || !/^session-[a-f0-9]{12}$/.test(session.name)) continue
+      const dir = local(join(path, session.name))
+      for (const file of await readdir(dir, { withFileTypes: true })) {
+        if (file.isFile() && /^[a-f0-9]{12}-[\w.~-]+\.txt$/.test(file.name)) await unlink(join(dir, file.name))
+      }
+      await rmdir(dir).catch(leaveNonempty)
+    }
+    await rmdir(path).catch(leaveNonempty)
+  }
+}
+function leaveNonempty(e: NodeJS.ErrnoException) {
+  if (e.code !== 'ENOTEMPTY' && e.code !== 'ENOENT') throw e
+}
+async function clearImages() {
   // v1 also holds non-image attachments under files and file-objects.
   const root = local(join(home, 'attachments/v1'))
   for (const dir of [join(root, 'objects'), join(root, 'tmp'), join(home, 'cache/attachments')]) {
     await rm(local(dir), { recursive: true, force: true, maxRetries: 3 })
   }
 }
+export async function clearTemporary() {
+  if (!privateHome()) return
+  // Wait for both, including on failure, before admitting another session.
+  for (const result of await Promise.allSettled([clearSpills(), clearImages()])) {
+    if (result.status === 'rejected') throw result.reason
+  }
+}
 
 export async function saveRecord(ctx: Context, agent: Agent, from: Agent['session']['seq'], until: Agent['session']['seq'], version: string, effort: string) {
-  if (!privateHome()) throw Error('Not the private home')
+  if (!privateHome(true)) throw Error('Not the private home')
+  local(data)
   const { formatSessionMarkdown, serializeSessionLog } = await ctx.get('loader')!.import('@deepseek-ai/dsh-session-log-export') as typeof import('@deepseek-ai/dsh-session-log-export')
   const { session } = agent, model = agent.model.current()
   const images = new Map<string, string>()
   const names = new Map<{ name?: string }, string>()
   const secrets = Object.keys(process.env).filter(k => /^(DEEPSEEK|DEEPFALL).*API_KEY$/.test(k)).map(k => process.env[k]).filter(Boolean)
   function clean(s: string) {
-    for (const key of secrets) if (key) s = s.replaceAll(key, '[redacted]')
+    for (const key of secrets) if (key) s = s.replaceAll(key.length >= 8 ? key :
+      new RegExp('(?<![\\w])' + RegExp.escape(key) + '(?![\\w])', 'g'), '[redacted]')
     return s.replace(/\b(sk-[\w-]{12,}|AIza[\w-]{35}|Bearer +[\w.+/=-]+)/gi, '[redacted]')
   }
   // A detached copy of this task only. Never modify the events or attachment names used by the next request.
-  const events = JSON.parse(JSON.stringify(await session.readEvents(from, until)), (key, value) => {
+  const [header, events] = JSON.parse(JSON.stringify([session.header, await session.readEvents(from, until)]), (key, value) => {
     if (/^(api[_-]?key|authorization|access[_-]?token|refresh[_-]?token)$/i.test(key)) return '[redacted]'
-    if (typeof value === 'string') return clean(value)
+    if (typeof value === 'string') return key === 'type' || key === 'kind' ? value : clean(value)
     if (value?.type === 'image' && value.attachment) {
       const ref = value.attachment, source = ctx.get('attachments')?.imageHostPath(ref)
       if (!source || !relative(join(home, 'attachments/v1'), realpathSync(source)).match(/^objects[/\\][a-f0-9]{2}[/\\][a-f0-9]{64}$/)) throw Error('Missing image')
@@ -56,9 +98,9 @@ export async function saveRecord(ctx: Context, agent: Agent, from: Agent['sessio
       names.set(ref, images.get(source)!)
     }
     return value
-  }) as Awaited<ReturnType<typeof session.readEvents>>
+  }) as [typeof session.header, Awaited<ReturnType<typeof session.readEvents>>]
   if (!events.length) return
-  const raw = serializeSessionLog(session.header, events)
+  const raw = serializeSessionLog(header, events)
   // DSH renders tool output in code fences. Give each image an unambiguous name, then put its link outside the fence.
   for (const [ref, file] of names) ref.name = file
   let fence = ''
@@ -72,13 +114,13 @@ export async function saveRecord(ctx: Context, agent: Agent, from: Agent['sessio
   }).join('\n')
   const warning = tr('里面有当时屏幕上的内容，给别人之前先看一遍')
   const info = [`Deepfall ${version}`, (win ? 'Windows ' : 'macOS (Darwin) ') + release(), model?.model, (lang() === 'en' ? 'Thinking ' : '思考档 ') + effort].join(' · ')
-  const base = local(join(data, '没做好的'))
+  const base = local(exportsDir)
   await mkdir(base, { recursive: true, mode: 0o700 })
   const dir = await mkdtemp(join(base, new Date().toISOString().replaceAll(':', '-').slice(0, 19) + 'Z-'))
   try {
     await mkdir(join(dir, '截图'))
     for (const [path, file] of images) await copyFile(path, join(dir, '截图', file))
-    await writeFile(join(dir, '原始记录.jsonl'), clean(raw))
+    await writeFile(join(dir, '原始记录.jsonl'), raw)
     await writeFile(join(dir, '过程.md'), clean([warning, info, body].join('\n\n')))
     return dir
   } catch (e) {

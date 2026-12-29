@@ -66,6 +66,7 @@ namespace Deepfall
         string? pending;
         FormattableString? notice;
         int pendingBytes, browsing = -1;
+        readonly List<string> history;
         // The host's view: phase, detail, the step's target app, and a handoff to the user's own input.
         string phase = "off", detail = "";
         string? target, yieldId;
@@ -137,6 +138,8 @@ namespace Deepfall
 
         public PanelWindow(EventWaitHandle showSignal)
         {
+            // Keep previous releases’ entries available without saving new input with preferences.
+            history = new List<string>(prefs.History);
             this.showSignal = showSignal;
             // WM_ACTIVATE also covers clicking the already visible panel after changing apps.
             SourceInitialized += (_, __) => HwndSource.FromHwnd(new WindowInteropHelper(this).Handle).AddHook(
@@ -306,10 +309,10 @@ namespace Deepfall
             if (e.Key == Key.Escape) { if (guide?.IsVisible == true) guide.Clear(); else Collapse(); e.Handled = true; }
             else if (e.Key == Key.Enter && !Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) { Submit(input.Text, false); e.Handled = true; }
             else if ((e.Key == Key.Up && input.GetLineIndexFromCharacterIndex(input.CaretIndex) == 0 || e.Key == Key.Down && input.GetLineIndexFromCharacterIndex(input.CaretIndex) == input.LineCount - 1)
-                && prefs.History.Count > 0 && (input.Text.Length == 0 || browsing >= 0))
+                && history.Count > 0 && (input.Text.Length == 0 || browsing >= 0))
             {
-                browsing = e.Key == Key.Up ? (browsing < 0 ? prefs.History.Count - 1 : Math.Max(0, browsing - 1)) : browsing + 1;
-                if (browsing >= prefs.History.Count) { browsing = -1; input.Text = ""; } else input.Text = prefs.History[browsing];
+                browsing = e.Key == Key.Up ? (browsing < 0 ? history.Count - 1 : Math.Max(0, browsing - 1)) : browsing + 1;
+                if (browsing >= history.Count) { browsing = -1; input.Text = ""; } else input.Text = history[browsing];
                 input.CaretIndex = input.Text.Length;
                 e.Handled = true;
             }
@@ -322,10 +325,9 @@ namespace Deepfall
             if (text.Length == 0) return;
             if (!Settled) { Say($"后台还没准备好，稍等一下再发。", true); return; }
             if (!spoken) { input.Clear(); browsing = -1; }
-            prefs.History.Remove(text);
-            prefs.History.Add(text);
-            if (prefs.History.Count > 50) prefs.History.RemoveAt(0);
-            prefs.Save();
+            history.Remove(text);
+            history.Add(text);
+            if (history.Count > 50) history.RemoveAt(0);
             reply.Visibility = Visibility.Collapsed;
             record = null;
             submitted = true;
@@ -411,7 +413,9 @@ namespace Deepfall
             switch (type)
             {
                 case "record":
-                    if ((string?)m["dir"] is string dir) Settings.Open(dir); else record = null;
+                    if ((string?)m["id"] != record) return;
+                    if ((string?)m["dir"] is string dir) Settings.Open(dir);
+                    else if (m["retry"]?.Value<bool>() != true) record = null;
                     Say($"{text}");
                     break;
                 case "mark":
@@ -422,7 +426,8 @@ namespace Deepfall
                 case "mouse": MouseAllowed = m["on"]?.Value<bool>() ?? true; settings?.Refresh(); break;
                 case "borrow": Borrow(phase == "active" && m["on"]?.Value<bool>() == true); Render(); break;
                 case "status":
-                    if ((string?)m["record"] is string key) record = key;
+                    if ((string?)m["phase"] is "off" or "active") record = null;
+                    else if ((string?)m["record"] is string key) record = key;
                     hostUp = true;
                     if (Prep != null) { Prep = null; settings?.Prep(); }
                     waiting = false;
@@ -737,7 +742,7 @@ namespace Deepfall
         // To the settings window open now, which may not be the one that asked.
         public void Tell(FormattableString text) => settings?.Say(text);
         // Without a host: nothing it said still holds, and speech it was to recognise is dropped.
-        void Down() { ClearGuide(); ClearBorrowHint(); Borrow(false); CancelVoice(); if (!Queued) trying.done?.TrySetResult(new JObject()); State = new JObject(); speech = hostUp = false; phase = "off"; settings?.Refresh(); }
+        void Down() { record = null; ClearGuide(); ClearBorrowHint(); Borrow(false); CancelVoice(); if (!Queued) trying.done?.TrySetResult(new JObject()); State = new JObject(); speech = hostUp = false; phase = "off"; settings?.Refresh(); }
         public void CancelPrepare() => host.Cancel();
         public void Quit()
         {

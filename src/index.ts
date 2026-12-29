@@ -19,7 +19,7 @@ import { dirname, isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { askTrial, checkRoutes, complaint, connected, custom, guardAddress, installSettings, level, prepare, thinkingLevels, trial, unconnected, unread, using, vendorOf, vendors, type Fault, type Left, type Thinking, type Vendor } from './model.ts'
 import { installPanel, ownBuild } from './panel.ts'
-import { clearImages, saveRecord } from './record.ts'
+import { clearTemporary, saveRecord } from './record.ts'
 import { openPanelSession } from './session.ts'
 import { installControl, Unsent } from './control.ts'
 import { installMemo } from './memo.ts'
@@ -112,7 +112,7 @@ export function apply(ctx: Context) {
   const idleMs = 10 * 60_000
   let idle: ReturnType<typeof setTimeout> | undefined
   let task: { from: Agent['session']['seq'], id: string } | undefined
-  const clean = () => clearImages().catch(() => { ctx.logger.warn('Deepfall 未能清理临时截图。') })
+  const clean = () => clearTemporary().catch(() => { ctx.logger.warn('Deepfall 未能清理临时文件。') })
   let closing: Promise<void> | undefined
   let files = clean()
   let memoDirty = false
@@ -479,8 +479,8 @@ export function apply(ctx: Context) {
         if (agent && until && current && current.id === id) {
           dir = await saveRecord(ctx, agent, current.from, until, pluginVersion, teach ? 'off' : (await settings.get()).thinking)
         }
-        panel.send({ type:'record', dir, text:tr(dir ? '存好了，只在你这台电脑上，没有发给任何人。' : '这次对话已经清掉了，没法再存。') })
-      }).catch(() => { panel.send({ type:'record', text:tr('没存上，再试一次。') }) })
+        panel.send({ type:'record', id, dir, text:tr(dir ? '存好了，只在你这台电脑上，没有发给任何人。' : '这次对话已经清掉了，没法再存。') })
+      }).catch(() => { panel.send({ type:'record', id, retry:true, text:tr('没存上，再试一次。') }) })
       return files
     }
     // The input box opened: open and warm the private session while the user
