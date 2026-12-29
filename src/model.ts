@@ -248,13 +248,51 @@ export async function connected(ctx: Context, vendor: Vendor) {
 // own address stand apart: nobody is put on them who did not pick them, and whoever did is never moved off them onto another
 // key. Nor is anybody whose pick could not be read ('').
 const apart = (picked?: string) => picked === 'trial' || picked === 'custom' || picked === ''
-export async function using(ctx: Context, picked?: string, trialModel?: string) {
+export async function using(ctx: Context, picked?: string, trialModel?: string, exact = false) {
   const selected = picked === 'trial' ? trialFor(trialModel) : vendors.find(v => v.id === picked)
-  for (const vendor of [...selected ? [selected] : [], ...apart(picked) ? [] : own]) {
+  for (const vendor of [...selected ? [selected] : [], ...(exact || apart(picked) ? [] : own)]) {
     const route = await connected(ctx, vendor)
     if (route) return { vendor, route }
   }
 }
+export function sourceName(v: Vendor, route: Route) {
+  const kind = v.id === 'trial' ? '试用' : v.id === 'custom' ? '自己填' : route.provider === 'deepseek-account' ? '登录账号' : '个人'
+  return tr(kind) + ' · ' + (v.id === 'custom' ? v.short : v.name)
+}
+
+// Both native menus and direct user input use these IDs. No user-supplied name goes into a pattern.
+export function choices(ready: readonly (Route | undefined)[], current?: Vendor) {
+  const rows: { key: string, pattern: string, label?: string, checked?: boolean }[] = []
+  function add(key: string, command: string, label?: string, checked?: boolean) {
+    rows.push({ key, pattern: '^(?:(?:请|帮我|please +) *)?(?:' + command + ')[。！!.]?$', label, checked })
+  }
+  const route = (key: string) => ready[vendors.findIndex(v => v.id === key)]
+  const model = (key: string, words: string, v?: Vendor) => {
+    const source = v && route(v.id)
+    add(key, '(?:(?:把 *)?(?:Deepfall *)?(?:(?:模型 *)?(?:切换到|切到|换到|换成|改用|改成|切换为|设为)|切换模型(?:到|为)) *|(?:switch (?:the )?(?:model )?to|use|change (?:the )?model to) +)(?:' + words + ')',
+      v && source ? sourceName(v, source) : undefined, !!v && current === v)
+  }
+  const ownModel = '(?:(?:个人|自己的|我的|personal |my ) *)?'
+  for (const [key, words] of [['deepseek', 'Deep *Seek(?: *Flash)?'], ['gemini', 'Gemini(?: *Helium)?'], ['kimi', 'Kimi'], ['custom', '自填模型|自定义模型|自己填的模型|custom model']] as const)
+    model(key, ownModel + '(?:' + words + ')', vendors.find(v => v.id === key))
+  const sol = '(?:GPT[- ]?6[.]2(?: *Sol)?|GPT *Sol|Sol)', astra = '(?:GPT[- ]?6[.]3(?: *Astra)?|GPT *Astra|Astra)'
+  model('openai', '(?:个人|自己的|我的|personal |my ) *(?:GPT|' + sol + ')', own.find(v => v.id === 'openai'))
+  model('gpt', 'GPT|' + sol)
+  model('trial', '试用(?:模型)?|trial(?: model)?')
+  model('gpt-6.2-sol', '(?:试用(?:模型)?|trial ) *' + sol + '|' + sol + ' *(?:试用|trial)', trialRows[0])
+  model('gpt-6.3-astra', '(?:(?:试用(?:模型)?|trial ) *)?' + astra + '|' + astra + ' *(?:试用|trial)', trialRows[1])
+  for (const pet of [true, false]) {
+    const key = pet ? 'pet.' : 'bar.', zh = pet ? '(?:蓝铃|桌宠)' : '(?:悬浮条|胶囊|小窗)', en = pet ? '(?:pet|bluebell)' : '(?:bar|panel|capsule)'
+    const target = '(?:把 *)?(?:Deepfall *)?' + zh + ' *', subject = '(?:the )?(?:Deepfall )?' + en
+    for (const [size, cn, english] of [[pet ? 'small' : 'compact', pet ? '小' : '(?:小|紧凑)', pet ? 'small' : '(?:small|compact)'], ['standard', '标准', 'standard'], ['large', pet ? '大' : '(?:大|宽大)', pet ? 'large' : '(?:large|roomy)']])
+      add(key + size, target + '(?:大小 *)?(?:调到|改成|设为|调成|换成) *' + cn + '(?:号|档)?|set ' + subject + '(?: size)? to ' + english)
+    add(key + '+', target + '(?:调大|放大)(?:一点|一档)?|make ' + subject + ' (?:larger|bigger)')
+    add(key + '-', target + '(?:调小|缩小)(?:一点|一档)?|make ' + subject + ' smaller')
+  }
+  return rows
+}
+export const choiceVendor = (key: string) => key === 'trial' ? undefined : trialFor(key) ?? vendors.find(v => v.id === key)
+
 // The trial's numbers from its relay, or the refusal that ends it; undefined without a pass or an answer. DELETE gives the pass up.
 export type Left = { left: number, limit: number, ends: string, minutes: number, minutes_limit: number, resets: number }
 export async function askTrial(ctx: Context, method = 'GET'): Promise<Left | Fault | undefined> {
@@ -274,7 +312,7 @@ export const unconnected = '还没连上模型：在 Deepfall 设置里选一家
 // The settings' vendor and thinking level, kept like the block list in one DSH storage
 // domain of this profile. Start at low, then adapt on DeepSeek only.
 // DSH stores only explicit choices; leave them alone.
-type Settings = { thinking?: Thinking, vendor?: string, trialModel?: string }
+type Settings = { thinking?: Thinking, vendor?: string, trialModel?: string, exact?: boolean }
 export function installSettings(ctx: Context) {
   let value: Settings = {}
   let domain: { global: { get(): Settings, set(v: Settings): Promise<void> }, close(): Promise<void> } | undefined
@@ -282,7 +320,7 @@ export function installSettings(ctx: Context) {
     const storage = ctx.get('storageDomain')
     if (!storage) throw Error('no storage')
     const opened = await storage.open(defineDomain({ name: 'deepfall_settings', version: 1, tables: {}, global: {
-      schema: z.object({ thinking: z.optional(z.enum(thinkingLevels)), vendor: z.optional(z.string()), trialModel: z.optional(z.string()) }) as unknown as ZodType<Settings>, initial: {} } }))
+      schema: z.object({ thinking: z.optional(z.enum(thinkingLevels)), vendor: z.optional(z.string()), trialModel: z.optional(z.string()), exact: z.optional(z.boolean()) }) as unknown as ZodType<Settings>, initial: {} } }))
     domain = opened as unknown as typeof domain
     value = domain!.global.get()
   }
@@ -295,8 +333,10 @@ export function installSettings(ctx: Context) {
       await loaded
       // One more try, so what is picked now is there at the next start too.
       if (!domain) await open().catch(() => undefined)
-      value = { ...value, ...next }
-      await domain?.global.set(value)
+      const updated = { ...value, ...('vendor' in next && { exact: undefined }), ...next }
+      if (next.exact && !domain) throw Error(tr(unread))
+      await domain?.global.set(updated)
+      value = updated
     },
   }
 }

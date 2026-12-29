@@ -17,7 +17,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { askTrial, checkRoutes, complaint, connected, custom, guardAddress, installSettings, level, prepare, thinkingLevels, trial, trialFor, unconnected, unread, using, vendorOf, vendors, type Fault, type Left, type Thinking, type Vendor } from './model.ts'
+import { askTrial, checkRoutes, choices, choiceVendor, sourceName, complaint, connected, custom, guardAddress, installSettings, level, prepare, thinkingLevels, trial, trialFor, unconnected, unread, using, vendorOf, vendors, type Fault, type Left, type Thinking, type Vendor } from './model.ts'
 import { installPanel, ownBuild } from './panel.ts'
 import { clearTemporary, saveRecord } from './record.ts'
 import { openPanelSession } from './session.ts'
@@ -453,7 +453,7 @@ export function apply(ctx: Context) {
   async function change(next: Parameters<typeof settings.set>[0], kept: string) {
     // The one at work picked again, as when another was only looked at: kept, and its conversation goes on.
     const current = next.vendor && await inUse()
-    if (current && current.id === next.vendor && (!next.trialModel || current.model === next.trialModel)) {
+    if (current && (!next.exact || !session || vendor === current) && current.id === next.vendor && (!next.trialModel || current.model === next.trialModel)) {
       await settings.set(next)
       await pushState()
       return true
@@ -462,17 +462,57 @@ export function apply(ctx: Context) {
     await end().catch(() => undefined)
     const closed = !session
     if (closed) await settings.set(next)
-    else panel.send({ type:'error', text:tr(kept) })
+    else if (!next.exact) panel.send({ type:'error', text:tr(kept) })
     // Not taken: the panel lets go of the pick as well, or it would ask for it again at the next start.
     await pushState(closed ? undefined : next.vendor)
-    void refresh()
+    if (!next.exact) void refresh()
     return closed
+  }
+  // Keep the old session intact until the exact route (and trial balance) has been checked.
+  async function quick(key: string) {
+    const say = (text: string, ok = false) => { panel.send({ type:'quick', text }); return ok }
+    const busy = '请先等当前任务结束或停稳，再切换模型。'
+    const unavailable = '这个模型还没连上，请在设置里检查连接。'
+    if (restarting || session && !opening && !controller.status(session.agent).canSwitch) return say(tr(busy))
+    if (key === 'trial') return say(tr('请说清用试用 Sol 还是试用 Astra。'))
+    if (key === 'gpt') {
+      if (trial && await connected(ctx, trial)) return say(tr('请说清用个人 GPT、试用 Sol 还是试用 Astra。'))
+      key = 'openai'
+    }
+    const target = choiceVendor(key)
+    const route = target && await connected(ctx, target)
+    if (!target || !route) return say(tr(unavailable))
+    if (target.id === 'trial') {
+      const info = await askTrial(ctx)
+      const failure = typeof info === 'string' ? info : !info || !Number.isFinite(Date.parse(info.ends)) ? 'denied' : Date.parse(info.ends) <= Date.now() ? 'ended'
+        : !(info.left > 0) ? 'quota' : !(info.minutes > 0 || info.resets * 1000 <= Date.now()) ? 'today' : undefined
+      if (failure) return say(complaint(target, { fault: failure }))
+      left = info
+      newest = ++rounds
+    }
+    if (opening) await opening.catch(() => undefined)
+    if (session && !controller.status(session.agent).canSwitch) return say(tr(busy))
+    const same = (session ? vendor : await inUse()) === target
+    if (!await change({ vendor:target.id, exact:true, ...target.id === 'trial' && { trialModel:target.model } }, busy)) return say(tr(busy))
+    if (await inUse() !== target) return say(tr(unavailable))
+    const label = sourceName(target, route)
+    return say(tr(same ? '已在用 {模型}' : '下一句用 {模型}，开启新对话', { 模型:label }), true)
   }
   const onPanel = async ({ action, text, id, only, mode, n }: { action: string, text?: string, id?: string, only?: boolean, mode?: string, n?: number }) => {
     let changed = true
     while (changing || closing) {
       if (changing) changed = await changing
       else await closing
+    }
+    if (action === 'quick') {
+      // Only the native panel sends a menu ID. Never infer a setting from a task, tool result or saved action.
+      const taken = quick(text ?? '').catch(() => {
+        panel.send({ type:'quick', text:tr('未能确认模型，请在设置里查看。') })
+        return false
+      })
+      changing = taken.finally(() => { changing = undefined })
+      await changing
+      return
     }
     if (action === 'record') {
       const agent = session?.agent, current = task, until = agent?.session.seq
@@ -736,8 +776,8 @@ export function apply(ctx: Context) {
     && controller.status(session.agent).phase === 'ready'
   // Whose recognizer hears the user: the vendor in use, or DeepSeek's where the table says so; none without that one's key.
   const inUse = async () => {
-    const { vendor, trialModel } = await settings.get()
-    return (await using(ctx, vendor, trialModel).catch(() => undefined))?.vendor
+    const { vendor, trialModel, exact } = await settings.get()
+    return (await using(ctx, vendor, trialModel, exact).catch(() => undefined))?.vendor
   }
   // Why nobody is: the trial was picked and its pass is not there, what was picked, or the user's own address, could not be read, or no company is connected.
   const nobody = async () => {
@@ -778,7 +818,7 @@ export function apply(ctx: Context) {
     // The version this host really loaded, so the panel can tell a stale plugin from its own build, and the
     // package's own skins folder: the built-in pet ships once, here, never inside the app.
     panel.send({ type:'state', provider:ready[0]?.provider, keychain:!!process.env.DEEPSEEK_API_KEY, cua:!!ctx.get('cuaAccess'), thinking:now?.levels[thinking] ? thinking : level(now, thinking), pluginVersion, pluginBuild:ownBuild, skinsDir,
-      vendor:now?.id ?? (picked === '' || picked === 'custom' ? '' : null), models:vendors.map((v, i) => ({ id:v.id, name:v === trial ? trialFor(trialModel)?.name : v.name, ready:!!ready[i] })), levels:thinkingLevels.filter(l => now?.levels[l]), voice:(await listener())?.id ?? null, ...trial && { trialModel, trial:row ? trialState(row) : null }, ...refused && { refused },
+      choices:choices(ready, now), vendor:now?.id ?? (picked === '' || picked === 'custom' ? '' : null), models:vendors.map((v, i) => ({ id:v.id, name:v === trial ? trialFor(trialModel)?.name : v.name, ready:!!ready[i] })), levels:thinkingLevels.filter(l => now?.levels[l]), voice:(await listener())?.id ?? null, ...trial && { trialModel, trial:row ? trialState(row) : null }, ...refused && { refused },
       custom:custom ? { url:custom.routes[0]!.url, model:custom.model } : null })
   }
   const pushPermissions = async (startup = false) => {

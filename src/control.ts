@@ -35,7 +35,7 @@ type Phase = 'off' | 'ready' | 'active' | 'stopping' | 'paused' | 'blocked'
 // target: the app of this step's latest input, so the panel yields only to the user's own input there.
 // next: a redirect or a continuation is on its way, so the panel is not idle until it runs.
 // alert: a pause with something for the user to do, said as an error too.
-type Status = { phase: Phase, detail: string, yieldId?: string, yields?: number, target?: string, next?: boolean, alert?: boolean }
+type Status = { canSwitch?: boolean, phase: Phase, detail: string, yieldId?: string, yields?: number, target?: string, next?: boolean, alert?: boolean }
 type Step = {
   tools: ToolStep
   signal: AbortSignal
@@ -395,7 +395,10 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
   const folders = new Map<string, boolean>()
 
   function status(agent: Agent): Status {
-    if (current?.agent === agent) return { ...current.view }
+    if (current?.agent === agent) {
+      const idle = current.view.phase === 'ready' || current.view.phase === 'paused' && current.stopped
+      return { ...current.view, canSwitch: !!idle && !current.next && !current.yieldId && !current.continuation && !queued(agent) && agent.status === 'idle' }
+    }
     return { phase: 'off', detail: tr(current ? '另一边正在用电脑，等它做完。' : '尚未开启') }
   }
 
