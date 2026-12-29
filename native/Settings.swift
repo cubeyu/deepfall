@@ -455,10 +455,10 @@ struct SettingsView: View {
         let given = setup.saved.contains(v.id)
         Section {
             TrialPicker(setup: setup).disabled(model.restarting != nil)
-            HStack { KeyField(setup: setup, vendor: v, prompt: tr("邀请码"), button: given ? tr("保存") : tr("开始试用")) { restart(v) } }.disabled(model.restarting != nil)
+            HStack { KeyField(setup: setup, vendor: v, prompt: given ? tr("换一个新码") : tr("邀请码"), button: given ? tr("保存") : tr("开始试用")) { restart(v) } }.disabled(model.restarting != nil)
             KeyLine(key: setup.checks[v.id] ?? .none, company: "", saved: "")
             VendorLinks(vendor: v)
-        } header: { Text(given ? tr("换一个新码") : tr("邀请码")) } footer: { caption(model.busy.isEmpty ? tr("领到后会自动重启后台，当前对话会结束。") : model.busy) }
+        } footer: { caption(model.busy.isEmpty ? tr("领到后会自动重启后台，当前对话会结束。") : model.busy) }
         if given {
             Section {
                 Button(tr("退出试用")) {
