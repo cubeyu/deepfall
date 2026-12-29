@@ -447,19 +447,22 @@ struct OnboardingView: View {
     // The first frame of Bluebell ships with the welcome screen, before the host and its skins are installed.
     @AppStorage("appearance") private var look = "bluebell"
     @FocusState private var focusedLook: String?
+    // The ring is a keyboard cue. The rounded border and checkmark alone show the saved choice.
+    @State private var showLookFocus = false
     func appearance<V: View>(_ id: String, _ label: String, @ViewBuilder preview: () -> V) -> some View {
         Button {
-            focusedLook = id
+            if NSApp.currentEvent?.type == .leftMouseUp { showLookFocus = false }
             if let app = NSApp.delegate as? Deepfall { app.setLook(id) } else { look = id }
+            focusedLook = id
         } label: {
             choice(selected: look == id) {
                 preview().frame(height: 52)
-                Text(tr(label)).font(.headline).lineLimit(1).minimumScaleFactor(0.8)
+                Text(tr(label)).font(.headline).fixedSize()
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: look == id ? "checkmark.circle.fill" : "circle")
                     .foregroundStyle(look == id ? whaleBlue : Color.secondary)
             }.contentShape(Rectangle())
-        }.buttonStyle(.plain).focused($focusedLook, equals: id)
+        }.buttonStyle(.plain).focused($focusedLook, equals: id).focusEffectDisabled(!showLookFocus)
             .accessibilityLabel(tr(label)).accessibilityAddTraits(look == id ? .isSelected : [])
     }
 
@@ -490,12 +493,17 @@ struct OnboardingView: View {
                     }
                     appearance("capsule", "极简胶囊") {
                         HStack(spacing: 5) {
-                            Text(Deepfall.idlePrompt).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                            Text(tr("输入指令")).font(.callout).foregroundStyle(.secondary)
                             Image(systemName: "mic").foregroundStyle(whaleBlue)
                         }.fixedSize(horizontal: true, vertical: false)
                             .padding(.horizontal, 9).frame(height: 28).background(.regularMaterial, in: Capsule()).shadow(radius: 2)
                     }
-                }.defaultFocus($focusedLook, look)
+                }
+                .onChange(of: look, initial: true) { _, selection in focusedLook = selection }
+                .onChange(of: focusedLook) { _, target in
+                    let event = NSApp.currentEvent?.type
+                    showLookFocus = target != nil && (event == .keyDown || event == .keyUp)
+                }
             }
             VStack(alignment: .leading, spacing: 10) {
                 point("mic.and.signal.meter", tr("按快捷键说话，或者直接打字"), tr("它替你操作眼前的应用，说错了随时改口。"))

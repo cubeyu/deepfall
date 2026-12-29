@@ -180,7 +180,7 @@ namespace Deepfall
             if (panel.FirstSetup)
             {
                 var capsule = new Border { CornerRadius = new CornerRadius(13), Padding = new Thickness(8, 4, 8, 4),
-                    Child = Row(Look.Use(new TextBlock { Text = PanelWindow.IdlePrompt, FontSize = 12, Margin = new Thickness(0, 0, 6, 0) }, TextBlock.ForegroundProperty, Look.Dim),
+                    Child = Row(Look.Use(new TextBlock { Text = Lang.Of("输入指令"), FontSize = 12, Margin = new Thickness(0, 0, 6, 0) }, TextBlock.ForegroundProperty, Look.Dim),
                         Look.Use(Look.Icon(Ui.SymbolRegular.Mic24, 13), Control.ForegroundProperty, Look.Dim)) };
                 capsule.SetResourceReference(Border.BackgroundProperty, Look.Card);
                 foreach (var (choice, button) in firstLooks)
