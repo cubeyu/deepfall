@@ -101,7 +101,7 @@ const english: Record<string, string> = {
   '手上还有一件没做完，等它停稳再来。': "I'm still finishing something. Wait for it to stop, then try again.",
   '手上还有事，这个快捷动作没发出去。': "I'm busy, so that quick action wasn't sent.",
   '请先停止当前任务。': 'Stop the current task first.',
-  '还有条旧指令在排队，先把它移出队列再继续。': 'An earlier request is still waiting. Choose Restart background service from the menu, then try again.',
+  '还有条旧指令在排队。先保存手上的工作，确认已经停下，再从菜单重启后台。': 'An earlier request is still waiting. Save your work, make sure the task has stopped, then choose Restart background service from the menu.',
   '会话模式已变，这句没发出去。': "The mode changed, so this wasn't sent. Send it again.",
   '另一边正在用电脑，等它做完。': 'Another session is using the computer. Wait for it to finish.',
   '另一边还开着电脑操作，先把那边关掉。': 'Computer use is still on in another session. Turn it off there first.',

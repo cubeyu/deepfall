@@ -152,7 +152,8 @@ export function apply(ctx: Context) {
     else if (reply) panel.send({ type:kind === 'cheer' ? 'reply' : kind ?? 'reply', text:reply, ...kind === 'cheer' && { cheer:true } })
     if (mark) panel.send({ type:'mark', ...mark, n:asked })
   }, { write: (as, path) => panel.clip(as, path), restore: () => panel.clipRestore() },
-  (agent, trace) => { if (session?.agent === agent) panel.send({ type:'trace', ...trace }) }, () => memo.text())
+  (agent, trace) => { if (session?.agent === agent) panel.send({ type:'trace', ...trace }) }, () => memo.text(),
+  text => panel.send({ type:'unsent', text }))
   const notices = new WeakMap<Agent, string>()
   const missing = new WeakMap<Agent, 'accessibility' | 'screenRecording'>()
   const starting = new WeakSet<Agent>()
@@ -703,7 +704,9 @@ export function apply(ctx: Context) {
       if (revision !== epoch) return late()
       panel.send({type:'status',phase:'active',detail:tr('连接 {模型}…', { 模型: model }),next:true,connecting:true})
     }
-    const agent = await activeAgent(mode === 'teach')
+    // A stop and the next submit can arrive in the same pipe read. Cancel the
+    // live turn before yielding, or the newer epoch would skip that stop.
+    const agent = stop && session && !opening ? session.agent : await activeAgent(mode === 'teach')
     if (revision !== epoch) return late()
     if (agent !== session?.agent) return stop && !session ? stopped() : undefined
     if (action === 'submit' && !stop && teach !== (mode === 'teach')) throw Error(tr('会话模式已变，这句没发出去。'))

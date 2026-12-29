@@ -5,7 +5,7 @@ import { statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { setTimeout as wait } from 'node:timers/promises'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { ContentBlock, ImageBlock, LlmFailure, ReasoningEffortId, RequestMessage, StreamChunk, ToolCallId } from '@deepseek-ai/dsh-llm/types'
+import type { ContentBlock, ImageBlock, LlmFailure, MessageId, ReasoningEffortId, RequestMessage, StreamChunk, ToolCallId } from '@deepseek-ai/dsh-llm/types'
 import type {} from '@deepseek-ai/dsh-llm-retry'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import type {} from '@deepseek-ai/dsh-cua'
@@ -93,6 +93,10 @@ type Control = {
   reply?: string
   failure?: string
   deadline?: string
+  // Only the panel's own wake can be reclaimed before DSH admits its step.
+  sent?: { id: MessageId, text?: string }
+  returned?: string
+  stopped?: boolean
   redirectId?: string
   yieldId?: string
   continuation?: string
@@ -124,7 +128,7 @@ const keyboard = new Set<CuaOperation['method']>(['pressKey', 'sendKeyEvent', 't
 // They are not a user instruction and have no "remove from queue" button.
 const queued = (agent: Agent) => agent.inbox.nextTurn.length > 0 ||
   agent.inbox.nextStep.some(message => message.source.kind === 'user')
-const pending = '还有条旧指令在排队，先把它移出队列再继续。'
+const pending = '还有条旧指令在排队。先保存手上的工作，确认已经停下，再从菜单重启后台。'
 // A one-tap action is only ever a new task, never a redirect or continuation.
 export class Unsent extends Error { constructor() { super(tr('手上还有事，这个快捷动作没发出去。')) } }
 const digest = (...parts: unknown[]) => createHash('sha256').update(JSON.stringify(parts)).digest('hex')
@@ -385,7 +389,7 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
   desk: () => { frontmost?: Front, order: Front[] },
   blocklist: Blocklist, notify: (agent: Agent, status: Status, reply?: string, kind?: 'done' | 'error' | 'notice' | 'cheer', mark?: Mark) => void,
   clip: { write: (as: string, path: string) => Promise<string | undefined>, restore: () => void },
-  trace: (agent: Agent, trace: Trace) => void, memo: () => string = () => '') {
+  trace: (agent: Agent, trace: Trace) => void, memo: () => string = () => '', unsent: (text: string) => void = () => {}) {
   let current: Control | undefined
   // Protected folders this host run has read (true) or the user refused (false).
   const folders = new Map<string, boolean>()
@@ -451,13 +455,20 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
     const deadline = new Promise<never>((_, reject) => {
       timer = setTimeout(() => reject(new Error(tr('等了几秒还没停稳，再点一次停止试试。'))), 6000)
     })
-    s.cleanup = Promise.race([drain(), deadline]).then(
-      () => {
-        const why = queued(agent) && !s.closing ? tr(pending) : s.deadline
-        show(s, 'paused', why ?? tr('已暂停，键鼠松开了。你看下窗口里最后一步。'), !!why)
-      },
-      () => show(s, 'blocked', tr('还没确认停稳，键鼠可能没松开。看下窗口，再点一次停止。')),
-    ).finally(() => {
+    s.cleanup = Promise.race([drain(), deadline]).then(() => {
+      if (current !== s) return
+      // keepInbox returns a claim interrupted during the opening read to nextTurn.
+      // A late drain after the deadline must never remove anything. Closing already returns drafts.
+      if (!s.closing && s.sent && agent.inbox.remove(s.sent.id)) {
+        if (s.deadline && s.sent.text) unsent(s.sent.text)
+        else if (!s.stopped) s.returned = s.sent.text
+        delete s.sent
+        delete s.continuation
+        delete s.redirectId
+      }
+      const why = queued(agent) && !s.closing ? tr(pending) : s.deadline
+      show(s, 'paused', why ?? tr('已暂停，键鼠松开了。你看下窗口里最后一步。'), !!why)
+    }).catch(() => show(s, 'blocked', tr('还没确认停稳，键鼠可能没松开。看下窗口，再点一次停止。'))).finally(() => {
       clearTimeout(timer)
       delete s.cleanup
     })
@@ -491,17 +502,33 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
         s.view.phase !== 'paused' || s.cleanup || s.deadline || s.failure || queued(agent)) return
     delete s.yieldId
     checkReady(agent)
-    // The original request is already in the session. Do not send it twice or
-    // turn a suspended program (and its stale coordinates) into a new action.
+    // Only a returned claim is missing from the session. Never replay the
+    // interrupted program or its stale coordinates.
     const message = createUserMessage({
       source: { kind: 'deepfall-notice', form: 'notice', summary: '临时让出控制后继续' },
-      content: [{ type: 'text', text: '键鼠已空闲，继续刚才未完成的任务。先重新读取目标窗口，再按原要求处理剩余部分。上一步可能已生效，不重放输入。保留用户改动，目标不明或存在冲突时停下说明。' }],
+      content: [{ type: 'text', text: '键鼠已空闲，继续刚才未完成的任务。先重新读取目标窗口，再按原要求处理剩余部分。上一步可能已生效，不重放输入。保留用户改动，目标不明或存在冲突时停下说明。' + (s.returned ? '\n原要求：' + s.returned : '') }],
     })
     s.continuation = message.id
+    s.sent = { id: message.id, text: s.returned }
+    delete s.returned
     s.next = true
     show(s, 'ready', tr('键鼠已空闲，正在重新核对目标窗口。'))
     expLog('input-resume')
     agent.followup(message)
+  }
+
+  function submit(s: Control, text: string, at: number) {
+    checkReady(s.agent)
+    s.asked = at
+    delete s.deadline
+    if (s.stopped) {
+      delete s.stopped
+      show(s, 'ready', tr('已停稳，准备重新查看目标。'))
+    }
+    const message = createUserMessage({source: {kind: 'user'}, content: [{ type: 'text', text }]})
+    s.sent = { id: message.id, text }
+    s.agent.followup(message)
+    return status(s.agent)
   }
 
   // at: when the host received the instruction, the base of its "today" even if the first step starts after midnight.
@@ -527,10 +554,7 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
     }
     if (action === 'submit' && s.view.phase === 'ready') {
       if (!text?.trim()) throw Error(tr('请输入操作要求。'))
-      checkReady(agent)
-      s.asked = at
-      agent.followup(createUserMessage({source: {kind: 'user'}, content: [{ type: 'text', text }]}))
-      return status(agent)
+      return submit(s, text, at)
     }
     if (action === 'submit') action = 'redirect'
     if (action === 'resume') {
@@ -538,6 +562,9 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
       checkReady(agent)
       s.revision++
       delete s.deadline
+      if (s.returned) unsent(s.returned)
+      delete s.returned
+      delete s.stopped
       show(s, 'ready', tr('已恢复。请发送新指令，操作前会重新查看窗口。'))
       return status(agent)
     }
@@ -548,21 +575,34 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
     if (action === 'redirect' && (!request.trim() || s.view.phase === 'blocked')) {
       throw new Error(tr('请先确认已停稳，再输入新的要求。'))
     }
+    // A new line may arrive while Stop is draining. It starts fresh, even if
+    // it overtakes the stop's reply. A pause to edit still means a redirect.
+    if (action === 'stop') {
+      delete s.returned
+      delete s.goal
+      s.stopped = true
+    }
     const revision = ++s.revision
     if (s.view.phase !== 'paused') await halt(s)
+    if (current === s && s.revision === revision && action === 'redirect' && s.view.phase === 'blocked') throw new Unsent()
     if (current !== s || s.revision !== revision || s.view.phase !== 'paused') return status(agent)
     if (action === 'disable') {
+      if (s.returned) unsent(s.returned)
       forget(s)
     } else if (action === 'redirect') {
+      if (s.stopped) return submit(s, request, at)
       checkReady(agent)
+      const prior = s.returned
       const message = createUserMessage({
         source: { kind: 'user' },
         content: [
-          { type: 'text', text: '用户改口，原任务不取消：先重读目标窗口，有意外结果就停下报告，否则按改动调整后接着做完。改动为\n' },
+          { type: 'text', text: (prior ? '原要求（只作上下文，不重放输入）：' + prior + '\n' : '') + '用户改口，原任务不取消：先重读目标窗口，有意外结果就停下报告，否则按改动调整后接着做完。改动为\n' },
           { type: 'text', text: request },
         ],
       })
       s.redirectId = message.id
+      s.sent = { id: message.id, text: prior ? prior + '\n改口：' + request : request }
+      delete s.returned
       show(s, 'ready', tr('已停稳，准备重新查看目标。'))
       agent.followup(message)
     }
@@ -1488,6 +1528,7 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
   ctx.on('session/event', (session, event) => {
     const s = current
     if (!s || session !== s.agent.session) return
+    if (event.type === 'step/start') delete s.sent
     if (event.type === 'assistant/message' && s.step) {
       if (!event.data.message.content.some(block => block.type === 'tool-call')) {
         const text = event.data.message.content.flatMap(b => b.type === 'text' ? [b.text] : []).join('').trim()
@@ -1516,8 +1557,14 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
     delete s.step
     s.focus.clear()
     delete s.userText
-    if (event.data.reason.kind === 'aborted' && ['ready', 'active'].includes(s.view.phase)) {
-      void halt(s)
+    if (['ready', 'active'].includes(s.view.phase)) {
+      // A failed pre-step also returns its claim. Give it back as a draft, not
+      // as a task to continue the next time the user sends something.
+      if (event.data.reason.kind === 'error' && s.sent && s.agent.inbox.nextTurn.some(m => m.id === s.sent?.id)) {
+        s.deadline = s.failure
+        s.stopped = true
+        void halt(s)
+      } else if (event.data.reason.kind === 'aborted') void halt(s)
     }
   })
   ctx.on('agent/status', ({ agent, status }) => {
