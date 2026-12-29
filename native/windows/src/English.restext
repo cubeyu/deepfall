@@ -337,6 +337,7 @@ WebP 解码库版本不对=the WebP library is the wrong version
 便携版请自行删除。安装版及其自启保留，再启动会重建环境。=Delete the portable app yourself. The installed app and its startup setting stay. Launching it rebuilds the runtime.
 请先结束任务或等待安装完成。=Finish your task or wait for setup to finish first.
 找不到卸载程序，请重新安装后再试。=Uninstaller missing. Reinstall Deepfall and try again.
+工作目录有链接或无法访问。未清理，请检查后重试。=The work folder is linked or inaccessible. Nothing was cleared. Check the folder and retry.
 数据文件夹里仍有文档或无法确认归属的文件。=Documents or unrecognized files remain in the data folder.
 清理未完成，文件或密钥可能仍在。请检查占用和权限后重试。=Cleanup incomplete. Files or keys may remain. Check for open files and permissions, then retry.
 保留自定义或链接的办公环境。=Custom or linked Office folders are left alone.

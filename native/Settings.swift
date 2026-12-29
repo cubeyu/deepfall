@@ -299,7 +299,8 @@ final class Settings: NSObject, ObservableObject, NSWindowDelegate {
               SecCodeCopyStaticCode(running, flags, &source) == errSecSuccess, let source,
               SecCodeCopyDesignatedRequirement(source, flags, &requirement) == errSecSuccess, let requirement,
               SecStaticCodeCreateWithPath(url as CFURL, flags, &candidate) == errSecSuccess, let candidate else { return false }
-        return SecStaticCodeCheckValidity(candidate, flags, requirement) == errSecSuccess
+        let strict = SecCSFlags(rawValue: kSecCSStrictValidate | kSecCSCheckAllArchitectures)
+        return SecStaticCodeCheckValidity(candidate, strict, requirement) == errSecSuccess
     }
     // The host closing the pipe must not terminate this panel before it moves the app.
     static var uninstalling = false

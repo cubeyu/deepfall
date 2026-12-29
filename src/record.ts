@@ -22,7 +22,7 @@ function privateHome(exporting = false) {
   if (!process.env.DSH_HOME || !same(realpathSync(home), home)) return false
   // A custom installation registered by the Mac installer is a read source only.
   if (!same(home, standard) && !(exporting && !win && same(home, loginHome()))) return false
-  for (const dir of [join(homedir(), '.dsh'), process.env.DAILY_DSH_HOME]) {
+  for (const dir of [join(data, 'cwd'), join(homedir(), '.dsh'), process.env.DAILY_DSH_HOME]) {
     if (!dir) continue
     const path = existsSync(dir) ? realpathSync(dir) : resolve(dir)
     if (inside(path, home) || inside(home, path) || exporting && (inside(path, exportsDir) || inside(exportsDir, path))) return false

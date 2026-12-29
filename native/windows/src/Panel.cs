@@ -269,7 +269,7 @@ namespace Deepfall
             // Start at sign-in in the installed app as last chosen; a file from before the choice was kept takes what is set now.
             if (Autostart.Installed)
             {
-                prefs.StartAtSignIn ??= !prefs.Onboarded || Autostart.On;
+                prefs.StartAtSignIn ??= Autostart.On;
                 if (prefs.StartAtSignIn == true && !Autostart.On) Autostart.Set(true);
             }
             // The first start: connect the account, then the shortcut.
