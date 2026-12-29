@@ -300,8 +300,7 @@ final class Settings: NSObject, ObservableObject, NSWindowDelegate {
         Settings.uninstalling = true
         defer { Settings.uninstalling = false }
         app.cancelVoice()
-        let env = ProcessInfo.processInfo.environment.merging(Setup.agent) { $1 }
-        let result = Setup.run(tool, all ? ["uninstall-app", "--all"] : ["uninstall-app"], env: env)
+        let result = Setup.run(tool, all ? ["uninstall-app", "--all"] : ["uninstall-app"])
         guard result == 0 || result == 3 else {
             busy = tr("卸载未完成，请检查文件权限后重试。"); return
         }

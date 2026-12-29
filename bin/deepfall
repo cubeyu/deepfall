@@ -80,6 +80,23 @@ private_path() (
     path=${path%/*}; [ -n "$path" ] || path=/
   done
 )
+# Compare directory identities up the physical parent chain, including aliases
+# on case-insensitive volumes. Failure to traverse means we cannot rule out overlap.
+contains_dir() (
+  cd -P "$2" || exit 0
+  while ! [ . -ef "$1" ]; do
+    [ . -ef / ] && exit 1
+    cd -P .. || exit 0
+  done
+)
+protect() {
+  [ -d "$1" ] || return 0
+  for target in "$root" "$office" "$office.part"; do
+    [ -d "$target" ] || continue
+    if contains_dir "$1" "$target" || contains_dir "$target" "$1"; then exit 1; fi
+  done
+}
+saved() { plutil -extract "$1" raw -o - "$plist" 2>/dev/null || :; }
 office="$HOME/.local/share/deepfall/office-venv"
 own_office() {
   [ "$venv" = "$office" ] && private_path "$office" && [ ! -L "$office.part" ]
@@ -230,20 +247,25 @@ uninstall|uninstall-app)
   [ -n "$HOME" ] && [ "$HOME" != / ] && private_path "$plist" || exit 1
   if [ "$2" = --all ]; then
     # Custom homes and hosts (including old login items) may be shared.
-    [ "$home" = "$root/home" ] && [ "$host" = "$root/host" ] || retained=yes
     for path in "$root/home/profiles" "$root/没做好的" "$root/skins" "$office" "$office.part"; do
       private_path "$path" || exit 1
     done
-    other_home=""; other_host=""; other_office=""
-    [ "$home" = "$root/home" ] || other_home="$home"
-    [ "$host" = "$root/host" ] || other_host="$host"
-    [ "$venv" = "$office" ] || other_office="$venv"
-    for path in "$daily" "$HOME/.dsh" "$other_home" "$other_host" "$other_office"; do
-      [ -d "$path" ] || continue
-      real=$(cd "$path" && pwd -P) || exit 1
-      case "$real/" in "$root/"*|"$office/"*|"$office.part/"*) exit 1 ;; esac
-      case "$root/" in "$real/"*) exit 1 ;; esac
-      case "$office/" in "$real/"*) exit 1 ;; esac
+    # A fresh terminal need not have inherited the paths in the login item.
+    [ ! -e "$plist" ] || plutil -lint "$plist" >/dev/null || exit 1
+    for key in DEEPFALL_HOME DEEPFALL_HOST DEEPFALL_OFFICE_VENV; do
+      case "$key" in
+        DEEPFALL_HOME) current=$home; standard="$root/home" ;;
+        DEEPFALL_HOST) current=$host; standard="$root/host" ;;
+        DEEPFALL_OFFICE_VENV) current=$venv; standard=$office ;;
+      esac
+      for path in "$current" "$(saved EnvironmentVariables.$key)"; do
+        [ -n "$path" ] && [ "$path" != "$standard" ] || continue
+        retained=yes
+        protect "$path"
+      done
+    done
+    for path in "$daily" "$HOME/.dsh" "$(saved EnvironmentVariables.DAILY_DSH_HOME)" "$(saved WorkingDirectory)"; do
+      protect "$path"
     done
   fi
   launchctl bootout "$domain/$label" 2>/dev/null
