@@ -241,23 +241,24 @@ export function guardAddress(ctx: Context) {
 // Check presence through DSH, never read a token or switch on a request error.
 const has = async (ctx: Context, { key }: Route) => key ? !!(await ctx.get('credentials')?.describe(brandString<CredentialRef>(key)))?.configured
   : (await ctx.get('deepseekAccount')?.getState())?.status === 'credential-stored'
-export async function connected(ctx: Context, vendor: Vendor) {
-  for (const route of vendor.routes) if (await has(ctx, route)) return route
+export async function connected(ctx: Context, vendor: Vendor, source?: string) {
+  for (const route of vendor.routes) if ((!source || route.provider === source) && await has(ctx, route)) return route
 }
 // The vendor in use: the picked one while it has a key, else the first in the table that has one. The trial and the user's
 // own address stand apart: nobody is put on them who did not pick them, and whoever did is never moved off them onto another
 // key. Nor is anybody whose pick could not be read (''). An exact menu/voice choice also never falls back.
 const apart = (picked?: string) => picked === 'trial' || picked === 'custom' || picked === ''
-export async function using(ctx: Context, picked?: string, trialModel?: string, exact = false) {
+export async function using(ctx: Context, picked?: string, trialModel?: string, exact = false, source?: string) {
   const selected = picked === 'trial' ? trialFor(trialModel) : vendors.find(v => v.id === picked)
-  for (const vendor of [...selected ? [selected] : [], ...(exact || apart(picked) ? [] : own)]) {
-    const route = await connected(ctx, vendor)
+  for (const vendor of [...selected ? [selected] : [], ...(exact || source || apart(picked) ? [] : own)]) {
+    const route = await connected(ctx, vendor, source)
     if (route) return { vendor, route }
   }
 }
-export function sourceName(v: Vendor, route: Route) {
+export function sourceName(v: Vendor, route: Route, brief = false) {
   const kind = v.id === 'trial' ? '试用' : v.id === 'custom' ? '自己填' : route.provider === 'deepseek-account' ? '登录账号' : '个人'
-  return tr(kind) + ' · ' + (v.id === 'custom' ? v.short : v.name)
+  const name = v.id === 'custom' ? v.short : !brief ? v.name : v.brand === 'GPT' ? v.name.split(' ').at(-1) : v.brand
+  return tr(kind) + ' · ' + name
 }
 
 // Both native menus and direct user input use these IDs. No user-supplied name goes into a pattern.
@@ -325,12 +326,13 @@ export async function askTrial(ctx: Context, method = 'GET'): Promise<Left | Fau
   } catch {}
 }
 export const unread = '没读出你上次选的是哪家模型，先在设置里点一下要用的那家。'
+export const reselect = '上次选的连接已不可用，请在设置里重新选择。'
 export const unconnected = '还没连上模型：在 Deepfall 设置里选一家填好 Key，或先登录 DeepSeek 官方账号。'
 
 // The settings' vendor and thinking level, kept like the block list in one DSH storage
 // domain of this profile. Start at low, then adapt on DeepSeek only.
 // DSH stores only explicit choices; leave them alone.
-type Settings = { thinking?: Thinking, vendor?: string, trialModel?: string, exact?: boolean }
+type Settings = { thinking?: Thinking, vendor?: string, trialModel?: string, exact?: boolean, source?: string }
 export function installSettings(ctx: Context) {
   let value: Settings = {}
   let domain: { global: { get(): Settings, set(v: Settings): Promise<void> }, close(): Promise<void> } | undefined
@@ -338,7 +340,7 @@ export function installSettings(ctx: Context) {
     const storage = ctx.get('storageDomain')
     if (!storage) throw Error('no storage')
     const opened = await storage.open(defineDomain({ name: 'deepfall_settings', version: 1, tables: {}, global: {
-      schema: z.object({ thinking: z.optional(z.enum(thinkingLevels)), vendor: z.optional(z.string()), trialModel: z.optional(z.string()), exact: z.optional(z.boolean()) }) as unknown as ZodType<Settings>, initial: {} } }))
+      schema: z.object({ thinking: z.optional(z.enum(thinkingLevels)), vendor: z.optional(z.string()), trialModel: z.optional(z.string()), exact: z.optional(z.boolean()), source: z.optional(z.enum(['deepseek-account', 'deepseek-official'])) }) as unknown as ZodType<Settings>, initial: {} } }))
     domain = opened as unknown as typeof domain
     value = domain!.global.get()
   }
@@ -352,7 +354,10 @@ export function installSettings(ctx: Context) {
       // One more try, so what is picked now is there at the next start too.
       if (!domain) await open().catch(() => undefined)
       const updated = { ...value, ...next }
-      if ('vendor' in next && !next.exact) delete updated.exact
+      if ('vendor' in next) {
+        if (!next.exact) delete updated.exact
+        if (!next.source) delete updated.source
+      }
       if (next.exact && !domain) throw Error(tr(unread))
       await domain?.global.set(updated)
       value = updated
@@ -364,11 +369,11 @@ export function installSettings(ctx: Context) {
 export const profileOf = ({ images: { max, bytes }, profile }: Vendor, url: string) =>
   ({ ...patience, baseURL: url, maxRequestImages: max, maxRequestImageBytes: bytes, requestImageBudgetCount: max, ...profile })
 
-export async function prepare(ctx: Context, agent: Agent, signal: AbortSignal, vendor: Vendor, thinking: Thinking) {
+export async function prepare(ctx: Context, agent: Agent, signal: AbortSignal, vendor: Vendor, thinking: Thinking, source?: string) {
   const current = agent.model.current()?.provider
-  // DSH's own default may already name this vendor's other route.
-  const route = vendor.routes.slice(1).find(r => r.provider === current && r.plugin) ?? await connected(ctx, vendor)
-  if (!route) throw Error(tr(unconnected))
+  // Only an unpinned choice can inherit DSH's default login route.
+  const route = (!source && vendor.routes.slice(1).find(r => r.provider === current && r.plugin)) || await connected(ctx, vendor, source)
+  if (!route) throw Error(tr(source ? reselect : unconnected))
   const { provider, url, key } = route, { model } = vendor
   // Another address on the same route, the trial's or the user's own: both go at once, the key with its address.
   const known = registered.get(provider)
