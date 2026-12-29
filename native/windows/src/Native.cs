@@ -44,22 +44,25 @@ namespace Deepfall
         [StructLayout(LayoutKind.Sequential)]
         struct Header { public uint Type, Size; public IntPtr Device, Parameter; }
         [StructLayout(LayoutKind.Explicit, Size = 24)]
-        struct InputData { [FieldOffset(20)] public uint MouseExtra; [FieldOffset(12)] public uint KeyExtra; }
+        struct InputData { [FieldOffset(4)] public ushort MouseButtons; [FieldOffset(20)] public uint MouseExtra; [FieldOffset(12)] public uint KeyExtra; }
         [StructLayout(LayoutKind.Sequential)]
         struct Packet { public Header Header; public InputData Data; }
         [DllImport("user32")] static extern bool RegisterRawInputDevices(Device[] devices, uint count, uint size);
         [DllImport("user32")] static extern uint GetRawInputData(IntPtr raw, uint command, out Packet data, ref uint size, uint headerSize);
-        public static bool WatchInput(IntPtr hwnd)
+        public static bool WatchInput(IntPtr hwnd, bool mouseOnly = false)
         {
             Device DeviceFor(ushort usage) => new Device { Page = 1, Usage = usage, Flags = hwnd == IntPtr.Zero ? 1u : 0x100u, Target = hwnd };
-            return RegisterRawInputDevices(new[] { DeviceFor(2), DeviceFor(6) }, 2, (uint)Marshal.SizeOf<Device>());
+            var devices = mouseOnly ? new[] { DeviceFor(2) } : new[] { DeviceFor(2), DeviceFor(6) };
+            return RegisterRawInputDevices(devices, (uint)devices.Length, (uint)Marshal.SizeOf<Device>());
         }
         // DSH DesktopActivity: only helper-tagged synthetic events are ours. Remote input counts too.
-        public static bool ExternalInput(IntPtr raw)
+        public static bool ExternalInput(IntPtr raw, out bool press)
         {
             var size = (uint)Marshal.SizeOf<Packet>();
-            return GetRawInputData(raw, 0x10000003, out var p, ref size, (uint)Marshal.SizeOf<Header>()) == uint.MaxValue ||
-                p.Header.Device != IntPtr.Zero || (p.Header.Type == 0 ? p.Data.MouseExtra : p.Data.KeyExtra) != 0x44534843;
+            var failed = GetRawInputData(raw, 0x10000003, out var p, ref size, (uint)Marshal.SizeOf<Header>()) == uint.MaxValue;
+            // RAWMOUSE: five button-down flags, vertical and horizontal wheel. Movement and releases don't count.
+            press = !failed && p.Header.Type == 0 && (p.Data.MouseButtons & 0xD55) != 0;
+            return failed || p.Header.Device != IntPtr.Zero || (p.Header.Type == 0 ? p.Data.MouseExtra : p.Data.KeyExtra) != 0x44534843;
         }
         [DllImport("user32")] public static extern IntPtr GetForegroundWindow();
         [DllImport("user32")] public static extern bool SetForegroundWindow(IntPtr hwnd);

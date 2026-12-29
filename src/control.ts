@@ -509,7 +509,7 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
     if (action === 'start') {
       if (current) throw new Error(tr('另一边还开着电脑操作，先把那边关掉。'))
       checkReady(agent)
-      current = { agent, revision: 0, focus: new Map(), selectors: new Map(), windows: new Map(), teach: text === 'teach' ? { pids: new Set(), n: 0, gen: 0 } : undefined,
+      current = { agent, revision: 0, focus: new Map(), selectors: new Map(), windows: new Map(), teach: text === 'teach' ? { running: new Set(), n: 0, gen: 0 } : undefined,
         view: { phase: 'ready', detail: tr('输入指令，按回车开始。') } }
       if (text === 'auto') current.auto = { requests: 0 }
       notify(agent, current.view)
@@ -1223,7 +1223,7 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
       if (exec.name === program || exec.name === 'cua') return '另一边正在用电脑，等它做完。'
       return
     }
-    const teaching = s.teach && teachGate(program, exec.name, !!exec.parent, exec.arguments, s.teach.pids)
+    const teaching = s.teach && teachGate(program, exec.name, !!exec.parent, exec.arguments, s.teach.running)
     if (teaching) return teaching
     const step = s.step
     if (s.view.phase !== 'active' || !step || step.tools !== exec.toolStep ||
@@ -1353,13 +1353,22 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
     const gone = s.target?.toLowerCase()
     if (gone && op.method === 'listApps' && Array.isArray(value) && !(value as { isRunning?: boolean, id?: string, bundleId?: string, name?: string, pid?: number }[])
       .some(a => a?.isRunning && [a.id, a.bundleId, a.name, a.pid === undefined ? undefined : String(a.pid)].some(v => v?.toLowerCase() === gone))) delete s.target
-    // Teaching: the pids just listed running are the only ones getApp takes; each read replaces the last snapshot.
+    // Only exact selectors from the last list of running apps, never a search result.
     const t = s.teach
-    if (t && op.method === 'listApps' && Array.isArray(value)) t.pids = new Set((value as { isRunning?: boolean, pid?: number }[]).flatMap(a => a?.isRunning && typeof a.pid === 'number' ? [a.pid] : []))
+    if (t && op.method === 'listApps' && Array.isArray(value)) {
+      t.running.clear()
+      for (const a of value as { isRunning?: boolean, id?: string, pid?: number }[]) {
+        const key = win ? a?.id : typeof a?.pid === 'number' && a.pid > 0 ? String(a.pid) : undefined
+        if (a?.isRunning && key) t.running.add(key)
+      }
+    }
     if (t && op.method === 'getState') {
-      const st = value as { tree?: string, windowId?: string | null, windows?: { windowId: string, appName: string }[] }
-      t.snap = st?.tree && st.windowId ? snapshot(st.tree, { gen: ++t.gen, pid: Number(s.selectors.get(op.params.appHandle)), windowId: Number(st.windowId) },
-        t, st.windows?.find(w => w.windowId === st.windowId)?.appName) : undefined
+      const st = value as { tree?: string, windowId?: string | null, windows?: { windowId: string, appName: string, bounds?: { x: number, y: number, width: number, height: number } }[] }
+      const w = st?.windows?.find(w => w.windowId === st.windowId), b = w?.bounds
+      const front = win && desk().frontmost
+      const pid = win ? front && front.windowId === st?.windowId ? front.pid : 0 : Number(s.selectors.get(op.params.appHandle))
+      t.snap = st?.tree && st.windowId ? snapshot(st.tree, { gen: ++t.gen, pid, windowId: Number(st.windowId) },
+        t, w?.appName, 4000, b && { x: b.x, y: b.y, w: b.width, h: b.height }) : undefined
       if (run && t.snap) run.snap = true
     }
     if (run) {

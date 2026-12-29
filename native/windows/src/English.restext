@@ -2,6 +2,12 @@
 ; values in the order the Chinese has them; the English may use them in any order. The same Chinese has the same English on the Mac.
 
 ; ---- the tray and the pet's menu ----
+这次只教我：圈出来，你自己点=Guide mode, just this once: I point, you click
+只教我=Guide mode
+收起标注=Clear
+只教我：想学哪一步？我圈出来你自己点=Which step should I show?
+只教我：我只圈出来不动手，你自己点=Guide mode: I'll point, you click
+回到替你操作=Back to doing it for you
 继续任务=Continue
 停止当前任务=Stop this task
 显示或收起小窗=Show or hide the panel

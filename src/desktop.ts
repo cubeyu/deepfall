@@ -163,7 +163,7 @@ var dfDiscover = async (head, aliases, front, order, words, teach, last) => {
   // Name matching is only a hint; list every running app as well, so a
   // differently named target never costs Flash another listApps round.
   const pc = ${win}, mentions = a => (${mentioned})(head, a.displayName, pc)
-  if (pc) for (const a of (await cua.findApps(null)).filter(mentions)) aliases.push([a.displayName,a.id])
+  if (pc && !teach) for (const a of (await cua.findApps(null)).filter(mentions)) aliases.push([a.displayName,a.id])
   const apps = (await cua.listApps()).filter(a => a.isRunning)
   const candidates = apps.filter(a => aliases.some(([,id])=>id===a.id) || mentions(a)).map(({id,pid,displayName})=>({id,pid,displayName}))
   inspect({candidates, running:apps.map(({id,pid,displayName})=>displayName + " | " + id + (pid ? " | " + pid : ""))})

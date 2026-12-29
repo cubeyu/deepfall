@@ -27,7 +27,7 @@ import { nativeControl, probeFrame } from './frame.ts'
 import { expLog, installExpLog } from './exp-log.ts'
 import { hear, installVoices } from './voice.ts'
 import { tryCustom } from './custom.ts'
-import { teachRules } from './teach.ts'
+import { teachRefusal, teachRules } from './teach.ts'
 import { lang, setLang, settle, tongue, tr } from './lang.ts'
 import { appId, dropHelpers, guidance, helpers } from './desktop.ts'
 import { win, winHelpers } from './win.ts'
@@ -183,6 +183,7 @@ export function apply(ctx: Context) {
     }
     if (!exec.agent || !exec.parent || exec.name !== 'cua' || op?.method !== 'getApp' || !enabled(exec.agent)) return next()
     const { agent, signal } = exec
+    const readOnly = teach && session?.agent === agent
     let selector = String(op.params?.selector ?? '')
     if (!win || controller.preview()) return selecting.run({ agent, selector }, next)
     const call = (method: string, params: Record<string, string>) => exec.definition!.execute({ method, params }, exec as ToolRunContext)
@@ -195,7 +196,7 @@ export function apply(ctx: Context) {
         const result = await selecting.run({ agent, selector, launch }, async () => first ? next()
           : { isError: false as const, value: await call('getApp', { selector }) as JsonValue, content: [] })
         if (!launch.signal.aborted) {
-          if (!first || !result.isError || result.error.info?.code !== 'APP_NOT_FOUND' || isAbsolute(selector)) return result
+          if (readOnly || !first || !result.isError || result.error.info?.code !== 'APP_NOT_FOUND' || isAbsolute(selector)) return result
           const matches = pickApps(await call('findApps', { query: selector }))
           if (matches.length !== 1 || matches[0].name.toLowerCase() !== selector.toLowerCase()) return result
           const hit = blocklist.blocked(matches[0])
@@ -206,6 +207,8 @@ export function apply(ctx: Context) {
       } catch (error) { if (!launch.signal.aborted) throw error }
       finally { exec.signal = signal }
       signal.throwIfAborted()
+      // The app quit after listApps. Its implicit DSH launch was cancelled above.
+      if (readOnly) throw Error(teachRefusal)
       if (!deadline) {
         panel.send({ type: 'launch', text: isAbsolute(selector) ? selector : 'shell:AppsFolder\\' + selector })
         deadline = Date.now() + 15000

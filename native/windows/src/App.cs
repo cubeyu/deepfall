@@ -59,10 +59,11 @@ namespace Deepfall
         readonly HwndSource window = new HwndSource(new HwndSourceParameters("Deepfall hotkey") { ParentWindow = new IntPtr(-3) });
         public event Action? Pressed;
         public event Action? External;
-        public bool Watch(bool on) => Native.WatchInput(on ? window.Handle : IntPtr.Zero);
+        public event Action? MousePress;
+        public bool Watch(bool on, bool mouseOnly = false) => Native.WatchInput(on ? window.Handle : IntPtr.Zero, mouseOnly);
         public Hotkey() => window.AddHook((IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled) => {
             if (msg == 0x0312 && w == (IntPtr)1) { Pressed?.Invoke(); handled = true; }
-            if (msg == 0xff && Native.ExternalInput(l)) External?.Invoke();
+            if (msg == 0xff && Native.ExternalInput(l, out var press)) { if (press) MousePress?.Invoke(); External?.Invoke(); }
             return IntPtr.Zero;
         });
         public bool Register(string gesture)
@@ -121,17 +122,20 @@ namespace Deepfall
                 item.Click += (_, __) => click();
                 return item;
             }
+            var guide = new MenuItem { Tag = "这次只教我：圈出来，你自己点", IsCheckable = true };
+            guide.Click += (_, __) => panel.ToggleGuide();
             var resume = Item("继续任务", Ui.SymbolRegular.Play24, panel.Continue);
             var stop = Item("停止当前任务", Ui.SymbolRegular.RecordStop24, panel.StopTask);
             var look = Item("", Ui.SymbolRegular.Emoji24, panel.ToggleLook);
             var menu = new ContextMenu { FontFamily = Look.Font, MinWidth = 200 };
             foreach (var i in new object[] { Item("显示或收起小窗", Ui.SymbolRegular.Window24, () => panel.Toggle(false)), Item(Pet.Glance, Ui.SymbolRegular.Eye24, panel.Glance),
-                new Separator(), resume, stop, new Separator(), look,
+                guide, new Separator(), resume, stop, new Separator(), look,
                 Item("设置…", Ui.SymbolRegular.Settings24, () => panel.OpenSettings(null)), Item("重启后台", Ui.SymbolRegular.ArrowClockwise24, panel.RestartHost), new Separator(),
                 Item("退出 Deepfall", Ui.SymbolRegular.Power24, panel.Quit) })
                 menu.Items.Add(i);
             menu.Opened += (_, __) =>
             {
+                guide.IsChecked = panel.Teaching;
                 (resume.IsEnabled, stop.IsEnabled, look.Tag) = (panel.CanContinue, panel.CanStop, panel.PetOn ? "切回极简胶囊" : "开启桌宠蓝铃");
                 foreach (var i in menu.Items.OfType<MenuItem>()) i.Header = Lang.Of((string)i.Tag);
             };
