@@ -380,7 +380,7 @@ namespace Deepfall
             var now = Maker.Of(panel.Vendor);
             connection.Visibility = note ? Visibility.Collapsed : Visibility.Visible;   // the trial's own card says why already
             account.Text = now == null ? Lang.Of(unread ? "还没连上模型。" : trial && m.Stored ? "试用开好了，后台起来就能用。" : Maker.All.Any(x => x.Stored && (x.Own || x == Maker.Custom && panel.State.Count == 0)) ? "Key 已存好，后台起来就能用。" : "还没连上模型。")
-                : !now.Own ? Lang.T($"已连接：{Lang.Of(now.Name)}，{panel.ModelName}") : Lang.T($"已连接：{now.Name}，{(now.Stored ? Lang.Of("专用 API Key（存在 Windows 凭据管理器）") : (string?)panel.State["provider"] ?? Lang.Of("本机登录"))}");
+                : !now.Own ? Lang.T($"已连接：{Lang.Of(now.Name)}，{panel.ModelName}") : Lang.T($"已连接：{now.Name}，{(now.Id == "deepseek" && (string?)panel.State["provider"] == "deepseek-account" ? Lang.Of("本机登录") : now.Stored ? Lang.Of("专用 API Key（存在 Windows 凭据管理器）") : (string?)panel.State["provider"] ?? Lang.Of("本机登录"))}");
             hears.Text = Lang.T(panel.Hears != null ? $"说话由 {Maker.Of(panel.Hears == "trial" ? "openai" : panel.Hears)?.Name} 识别。" : panel.Deaf ? panel.NoSpeech : null);
             hears.Visibility = hears.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
             tagline.Text = Lang.T(panel.ModelName is string name ? $"用 {name} 操作你眼前的电脑" : (FormattableString)$"操作你眼前的电脑");
@@ -680,7 +680,7 @@ namespace Deepfall
             if (!Native.SaveSecret(m.Target, value)) { panel.Tell(NotSaved); return; }
             foreach (var other in Maker.All) if (other.Id == m.Id && other != m) Native.DeleteSecret(other.Target);
             key.Password = "";
-            panel.RestartHost(m.Id);
+            panel.RestartHost(m.Id == "deepseek" ? "deepseek:key" : m.Id);
             panel.Tell($"验证通过，已保存，后台正在用新密钥重启。");
         }
 

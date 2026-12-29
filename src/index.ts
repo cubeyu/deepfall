@@ -497,6 +497,15 @@ export function apply(ctx: Context) {
       if (pass && key !== 'sol') return say(tr('请说清用试用 Sol 还是试用 Astra。'))
       key = pass ? trial!.model : 'openai'
     }
+    // A deliberate source change in Settings is checked only by the restarted host.
+    if (key === 'deepseek:key') {
+      if (!process.env.DEEPSEEK_API_KEY) return say(tr(unavailable))
+      key = 'deepseek-official'
+    } else if (key === 'deepseek:daily') {
+      if (!process.env.DAILY_DSH_HOME || process.env.DEEPFALL_CREDENTIALS_PATH !== process.env.DAILY_DSH_HOME + '/.credentials.yaml') return say(tr(unavailable))
+      // Daily DSH may hold a login or its own API key.
+      key = (await connected(ctx, choiceVendor('deepseek')!, 'deepseek-account'))?.provider ?? 'deepseek-official'
+    }
     const source = key === 'deepseek-official' || key === 'deepseek-account' ? key : key === 'deepseek' ? (await settings.get()).source : undefined
     const target = choiceVendor(source ? 'deepseek' : key)
     const route = target && await connected(ctx, target, source)
@@ -878,7 +887,7 @@ export function apply(ctx: Context) {
     const row = now?.id === 'trial' ? left : !now && picked === 'trial' && ctx.get('credentials') ? trialFor(trialModel) ? 'key' : 'model' : undefined
     // The version this host really loaded, so the panel can tell a stale plugin from its own build, and the
     // package's own skins folder: the built-in pet ships once, here, never inside the app.
-    panel.send({ type:'state', provider:ready[0]?.provider, keychain:!!process.env.DEEPSEEK_API_KEY, cua:!!ctx.get('cuaAccess'), thinking:now?.levels[thinking] ? thinking : level(now, thinking), pluginVersion, pluginBuild:ownBuild, skinsDir,
+    panel.send({ type:'state', credentials:!!ctx.get('credentials'), provider:ready[0]?.provider, keychain:!!process.env.DEEPSEEK_API_KEY, cua:!!ctx.get('cuaAccess'), thinking:now?.levels[thinking] ? thinking : level(now, thinking), pluginVersion, pluginBuild:ownBuild, skinsDir,
       choices:choices(ready, now), vendor:now?.id ?? (picked === '' || picked === 'custom' ? '' : null), models:vendors.map((v, i) => ({ id:v.id, name:v === trial ? trialFor(trialModel)?.name : v.name, ready:!!ready[i] })), levels:thinkingLevels.filter(l => now?.levels[l]), voice, ...trial && { trialModel, trial:row ? trialState(row) : null }, ...refused && { refused },
       custom:custom ? { url:custom.routes[0]!.url, model:custom.model } : null })
   }
