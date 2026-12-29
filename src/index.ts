@@ -17,7 +17,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { askTrial, checkRoutes, choices, choiceVendor, sourceName, complaint, connected, custom, guardAddress, installSettings, level, prepare, thinkingLevels, trial, trialFor, unconnected, unread, using, vendorOf, vendors, type Fault, type Left, type Thinking, type Vendor } from './model.ts'
+import { askTrial, checkRoutes, choices, choiceVendor, sourceName, complaint, connected, custom, guardAddress, installSettings, level, prepare, reselect, thinkingLevels, trial, trialFor, unconnected, unread, using, vendorOf, vendors, type Fault, type Left, type Thinking, type Vendor } from './model.ts'
 import { installPanel, ownBuild } from './panel.ts'
 import { clearTemporary, saveRecord } from './record.ts'
 import { openPanelSession } from './session.ts'
@@ -341,7 +341,11 @@ export function apply(ctx: Context) {
   ctx.on('agent/pre-step', async ({ agent, modelSelection }, next) => {
     if (!enabled(agent)) return next()
     // Never another vendor than the session's, even one of the table: the screenshots are only for the one the user picked.
-    try { checkRoutes(ctx, modelSelection); if (vendorOf(modelSelection) !== vendor) throw Error() }
+    try {
+      checkRoutes(ctx, modelSelection)
+      const source = vendor?.id === 'deepseek' && (await settings.get()).source
+      if (vendorOf(modelSelection) !== vendor || source && source !== modelSelection.provider) throw Error()
+    }
     catch {
       const text = tr('模型设置被改了，我先停下。改回设置里选的模型和标题、摘要设置再叫我。')
       notices.set(agent, text)
@@ -364,8 +368,9 @@ export function apply(ctx: Context) {
       try {
         if (!vendor) throw Error(await nobody())
         // Teaching thinks as little as the model can: off, or its lowest level.
-        const picked = request.text === 'teach' ? 'off' : (await settings.get()).thinking
-        const [choice, permissions] = await Promise.all([prepare(ctx, agent, signal, vendor, picked), cua.systemStatus()])
+        const { thinking, source } = await settings.get()
+        const picked = request.text === 'teach' ? 'off' : thinking
+        const [choice, permissions] = await Promise.all([prepare(ctx, agent, signal, vendor, picked, source), cua.systemStatus()])
         signal.throwIfAborted()
         if (!starting.has(agent) || agent.status !== 'idle' || ctx.agents.turnBoundaryOf(agent.session).lastTurn !== 0)
           throw Error(tr('会话刚刚变了，换个空白会话重新开一下。'))
@@ -460,7 +465,8 @@ export function apply(ctx: Context) {
   async function change(next: Parameters<typeof settings.set>[0], kept: string) {
     // The one at work picked again, as when another was only looked at: kept, and its conversation goes on.
     const current = next.vendor && await inUse()
-    if (current && (!next.exact || !session || vendor === current) && current.id === next.vendor && (!next.trialModel || current.model === next.trialModel)) {
+    if (current && (!next.exact || !session || vendor === current && (!next.source || session.agent.model.current()?.provider === next.source))
+        && current.id === next.vendor && (!next.trialModel || current.model === next.trialModel)) {
       await settings.set(next)
       await pushState()
       return true
@@ -491,21 +497,22 @@ export function apply(ctx: Context) {
       if (pass && key !== 'sol') return say(tr('请说清用试用 Sol 还是试用 Astra。'))
       key = pass ? trial!.model : 'openai'
     }
-    const source = key === 'deepseek-official' || key === 'deepseek-account' ? key : undefined
+    const source = key === 'deepseek-official' || key === 'deepseek-account' ? key : key === 'deepseek' ? (await settings.get()).source : undefined
     const target = choiceVendor(source ? 'deepseek' : key)
-    const route = target && await connected(ctx, target)
-    if (!target || !route || source && route.provider !== source) return say(tr(unavailable))
+    const route = target && await connected(ctx, target, source)
+    if (!target || !route) return say(tr(unavailable))
     if (target.id === 'trial') {
       const failure = trialFailure(await readTrial())
       if (failure) return say(complaint(target, { fault: failure }))
     }
     if (opening) await opening.catch(() => undefined)
     if (session && !controller.status(session.agent).canSwitch) return say(tr(busy))
-    const same = (session ? vendor : await inUse()) === target
-    if (!await change({ vendor:target.id, exact:true, ...target.id === 'trial' && { trialModel:target.model } }, busy)) return say(tr(busy))
+    const before = session ? undefined : await connection()
+    const same = (session ? vendor : before?.vendor) === target && (!source || source === (session ? session.agent.model.current()?.provider : before?.route.provider))
+    if (!await change({ vendor:target.id, exact:true, source, ...target.id === 'trial' && { trialModel:target.model } }, busy)) return say(tr(busy))
     if (await inUse() !== target) return say(tr(unavailable))
-    const label = sourceName(target, route)
-    return say(tr(same ? '已在用 {模型}' : '下一句用 {模型}，开启新对话', { 模型:label }), true)
+    const label = sourceName(target, route, true)
+    return say(tr(same ? '{模型} · 已在用' : '{模型} · 新对话', { 模型:label }), true)
   }
   // One not-yet-submitted instruction owns the balance wait. It can receive edits, never another wake.
   type Draft = { revision: number, text: string, mode?: string, id?: string, n?: number, only?: boolean, review?: boolean }
@@ -801,13 +808,15 @@ export function apply(ctx: Context) {
     office !== existsSync(officePython) && ctx.agents.turnBoundaryOf(session.agent.session).lastTurn === 0)
     && controller.status(session.agent).phase === 'ready'
   // Whose recognizer hears the user: the vendor in use, or DeepSeek's where the table says so; none without that one's key.
-  const inUse = async () => {
-    const { vendor, trialModel, exact } = await settings.get()
-    return (await using(ctx, vendor, trialModel, exact).catch(() => undefined))?.vendor
+  const connection = async () => {
+    const { vendor, trialModel, exact, source } = await settings.get()
+    return using(ctx, vendor, trialModel, exact, source).catch(() => undefined)
   }
+  const inUse = async () => (await connection())?.vendor
   // Why nobody is: the trial was picked and its pass is not there, what was picked, or the user's own address, could not be read, or no company is connected.
   const nobody = async () => {
-    const { vendor: picked, trialModel } = await settings.get()
+    const { vendor: picked, trialModel, source } = await settings.get()
+    if (source) return tr(reselect)
     return trial && picked === 'trial' ? complaint(trial, { fault: trialFor(trialModel) ? 'key' : 'model' }) : tr(picked === '' || picked === 'custom' ? unread : unconnected)
   }
   // Both trial models use one pass. Never spend a pre-task balance after settling, even if the new read fails.
@@ -862,8 +871,8 @@ export function apply(ctx: Context) {
     return { ...typeof now === 'object' && now, ...fault && { note:complaint(trial!, { fault }) } }
   }
   const pushState = async (refused?: string) => {
-    const { thinking, vendor: picked, trialModel = trial?.model } = await settings.get(), now = await inUse()
-    const ready = await Promise.all(vendors.map(v => connected(ctx, v).catch(() => undefined)))
+    const { thinking, vendor: picked, trialModel = trial?.model } = await settings.get(), selected = await connection(), now = selected?.vendor
+    const ready = await Promise.all(vendors.map(v => v === now ? selected?.route : connected(ctx, v).catch(() => undefined)))
     const voice = (await listener())?.id ?? null
     // The trial's row: what is left of it, or that its pass is to be asked for again, once DSH's credentials can tell.
     const row = now?.id === 'trial' ? left : !now && picked === 'trial' && ctx.get('credentials') ? trialFor(trialModel) ? 'key' : 'model' : undefined
