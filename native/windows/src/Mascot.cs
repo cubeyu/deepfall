@@ -36,6 +36,7 @@ namespace Deepfall
         readonly ScaleTransform flip = new ScaleTransform();
         readonly MatrixTransform pose = new MatrixTransform();
         Clip? shown;
+        int leading;
         readonly DispatcherTimer timer = new DispatcherTimer(DispatcherPriority.Render), glide = new DispatcherTimer(DispatcherPriority.Render),
             watch = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(0.5) };
         static readonly int self = Process.GetCurrentProcess().Id;
@@ -136,7 +137,26 @@ namespace Deepfall
             Start(Scene);
         }
 
-        public Native.Rect Bounds { get { Native.GetWindowRect(hwnd, out var r); return r; } }
+        Native.Rect CanvasBounds { get { Native.GetWindowRect(hwnd, out var r); return r; } }
+        // The panel, placement and gestures use the original square, even while a click-through action
+        // has extra canvas on the sides. Only the overlap check needs the whole picture.
+        public Native.Rect Bounds
+        {
+            get
+            {
+                var r = CanvasBounds;
+                if (bluebell) { r.Left += leading; r.Right = r.Left + r.Bottom - r.Top; }
+                return r;
+            }
+        }
+        double CanvasWidth => shy && shown != null ? Math.Ceiling(Height * shown.Pose.width / 256) : Height;
+        void ResizeCanvas()
+        {
+            if (Width == CanvasWidth) return;
+            var at = Bounds;
+            Width = CanvasWidth;
+            Move(at.Left, at.Top);
+        }
         // A new size from settings: once the window has it, placed again at its saved share, as after a change of scale.
         public double Zoom
         {
@@ -144,12 +164,24 @@ namespace Deepfall
             {
                 if (value == zoom || closed) return;
                 (zoom, Width, Height) = (value, Math.Round(skin.Width * value), Math.Round(skin.Height * value));
+                if (bluebell) { leading = 0; Width = CanvasWidth; }
                 LayoutPicture();
                 Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => { if (press == null && !closed) { Place(); Moved?.Invoke(); } }));
             }
         }
         int Px(double dip) => (int)Math.Round(dip * VisualTreeHelper.GetDpi(this).DpiScaleX);
-        void Move(int x, int y) { Native.SetWindowPos(hwnd, IntPtr.Zero, x, y, 0, 0, 0x0001 | 0x0004 | 0x0010); Fade(); }
+        void Move(int x, int y)
+        {
+            leading = 0;
+            if (bluebell && Width > Height)
+            {
+                var area = Screen().work;
+                var left = Math.Max(area.Left, Math.Min(x - Px((Width - Height) / 2), area.Right - Px(Width)));
+                leading = x - left;
+            }
+            Native.SetWindowPos(hwnd, IntPtr.Zero, x - leading, y, 0, 0, 0x0001 | 0x0004 | 0x0010);
+            Fade();
+        }
 
         public void Dispose()
         {
@@ -170,8 +202,14 @@ namespace Deepfall
         // worked in (`over`, screen pixels) and stays clear on an empty part of the desktop.
         public void Update(string act, bool urgent, bool shy, Native.Rect? over)
         {
-            if (hwnd != IntPtr.Zero) Native.ExStyle(hwnd, shy ? Native.ExTransparent : 0, shy ? 0 : Native.ExTransparent);
             (this.shy, spot) = (shy, over);
+            if ((!shy || act != "working") && shown != null && shown.Pose.width > 256)
+            {
+                shown = null;
+                pic.Source = null;
+                ResizeCanvas();
+            }
+            if (hwnd != IntPtr.Zero) Native.ExStyle(hwnd, shy ? Native.ExTransparent : 0, shy ? 0 : Native.ExTransparent);
             Fade();
             if (urgent || bluebell && idleCue && (shy || act != "idle")) cue = null;
             if (act != mood)
@@ -181,7 +219,7 @@ namespace Deepfall
             }
             Retarget();
         }
-        void Fade() => Opacity = shy && spot is Native.Rect r && Pet.Overlaps(Bounds, r) ? 0.25 : 1;
+        void Fade() => Opacity = shy && spot is Native.Rect r && Pet.Overlaps(CanvasBounds, r) ? 0.25 : 1;
         // A task's step: typing, the pointer, the blackboard, drawing, the web, carrying files or sweating over an error; one
         // of no kind, or one this skin lacks, is plain working.
         public void Step(string? kind)
@@ -288,8 +326,8 @@ namespace Deepfall
         void LayoutPicture()
         {
             if (shown == null) return;
-            var (k, x, y) = shown.Pose;
-            pose.Matrix = new Matrix(k, 0, 0, k, Width * x / 256, Height * y / 256);
+            var (k, x, y, _) = shown.Pose;
+            pose.Matrix = new Matrix(k, 0, 0, k, Height * x / 256, Height * y / 256);
         }
         void Show(int i)
         {
@@ -301,6 +339,7 @@ namespace Deepfall
                     pic.BeginAnimation(OpacityProperty, new DoubleAnimation(0.74, 1, TimeSpan.FromMilliseconds(100))
                     { FillBehavior = FillBehavior.Stop, EasingFunction = new QuadraticEase() });
                 shown = clip;
+                ResizeCanvas();
                 LayoutPicture();
             }
             pic.Source = Cut(atlas, clip, i);
