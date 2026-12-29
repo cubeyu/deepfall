@@ -445,18 +445,21 @@ struct OnboardingView: View {
 
     // The first frame of Bluebell ships with the welcome screen, before the host and its skins are installed.
     @AppStorage("appearance") private var look = "bluebell"
+    @FocusState private var focusedLook: String?
     func appearance<V: View>(_ id: String, _ label: String, @ViewBuilder preview: () -> V) -> some View {
         Button {
+            focusedLook = id
             if let app = NSApp.delegate as? Deepfall { app.setLook(id) } else { look = id }
         } label: {
             choice(selected: look == id) {
                 preview().frame(height: 52)
-                Text(tr(label)).font(.headline)
-                Spacer(minLength: 0)
+                Text(tr(label)).font(.headline).lineLimit(1).minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: look == id ? "checkmark.circle.fill" : "circle")
                     .foregroundStyle(look == id ? whaleBlue : Color.secondary)
             }.contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityLabel(tr(label)).accessibilityAddTraits(look == id ? .isSelected : [])
+        }.buttonStyle(.plain).focused($focusedLook, equals: id)
+            .accessibilityLabel(tr(label)).accessibilityAddTraits(look == id ? .isSelected : [])
     }
 
     var whale: some View {
@@ -479,15 +482,20 @@ struct OnboardingView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(tr("桌面形象")).font(.headline)
                 HStack(spacing: 12) {
-                    appearance("bluebell", "桌宠蓝铃") { Image("Bluebell").resizable().scaledToFit().frame(width: 52) }
+                    appearance("bluebell", "桌宠蓝铃") {
+                        if let url = Bundle.main.url(forResource: "Bluebell", withExtension: "png"), let img = NSImage(contentsOf: url) {
+                            Image(nsImage: img).renderingMode(.original).resizable().scaledToFit().frame(width: 52, height: 52)
+                        }
+                    }
                     appearance("capsule", "极简胶囊") {
                         HStack(spacing: 5) {
                             whale.frame(width: 18)
                             Text("Deepfall").font(.caption.bold())
                             Image(systemName: "mic.fill").foregroundStyle(whaleBlue)
-                        }.padding(.horizontal, 9).frame(height: 28).background(.regularMaterial, in: Capsule()).shadow(radius: 2)
+                        }.fixedSize(horizontal: true, vertical: false)
+                            .padding(.horizontal, 9).frame(height: 28).background(.regularMaterial, in: Capsule()).shadow(radius: 2)
                     }
-                }
+                }.defaultFocus($focusedLook, look)
             }
             VStack(alignment: .leading, spacing: 10) {
                 point("mic.and.signal.meter", tr("按快捷键说话，或者直接打字"), tr("它替你操作眼前的应用，说错了随时改口。"))
