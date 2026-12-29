@@ -264,7 +264,7 @@ export function sourceName(v: Vendor, route: Route) {
 export function choices(ready: readonly (Route | undefined)[], current?: Vendor) {
   const rows: { key: string, pattern: string, label?: string, checked?: boolean }[] = []
   function add(key: string, command: string, label?: string, checked?: boolean) {
-    rows.push({ key, pattern: '^(?:(?:请(?:帮我)?|帮我|please +) *)?(?:' + command + ')[。！!.]?$', label, checked })
+    rows.push({ key, pattern: '^(?:(?:请(?:帮我)?|帮我|please +) *)?(?:' + command + ') *[。！!.]?$', label, checked })
   }
   const route = (key: string) => ready[vendors.findIndex(v => v.id === key)]
   const model = (key: string, words: string, v?: Vendor) => {
@@ -272,18 +272,33 @@ export function choices(ready: readonly (Route | undefined)[], current?: Vendor)
     add(key, '(?:(?:把 *)?(?:Deepfall *)?(?:(?:模型 *)?(?:切换到|切到|切成|换到|换成|改用|改成|切换为|设为)|切换模型(?:到|为)) *|(?:switch (?:the )?(?:model )?to|use|change (?:the )?model to) +)(?:' + words + ')',
       v && source ? sourceName(v, source) : undefined, !!v && current === v)
   }
-  const ownModel = '(?:(?:个人|自己的|我的|personal |my ) *)?'
-  for (const [key, words] of [['deepseek', 'Deep *Seek(?: *Flash)?'], ['gemini', 'Gemini(?: *Helium)?'], ['kimi', 'Kimi'], ['custom', '自填模型|自定义模型|自己填的模型|custom model']] as const)
-    model(key, ownModel + '(?:' + words + ')', vendors.find(v => v.id === key))
-  const sol = '(?:GPT[- ]?6[.]2(?: *Sol)?|GPT *Sol|Sol)', astra = '(?:GPT[- ]?6[.]3(?: *Astra)?|GPT *Astra|Astra)'
-  model('openai', '(?:个人|自己的|我的|personal |my ) *(?:GPT|' + sol + ')', own.find(v => v.id === 'openai'))
+  // Only catalogue names are literals. Keep spoken aliases even without a configured route.
+  const names = (aliases: string, ...ids: string[]) => {
+    const full = [...own, ...trialRows].filter(v => ids.includes(v.id === 'trial' ? v.model : v.id))
+    return '(?:' + [...full.map(v => v.name.split(' ').map(RegExp.escape).join(' +')), aliases].join('|') + ')'
+  }
+  const prefix = (zh: string, en: string) => '(?:(?:' + zh + ') *(?:· *)?|(?:' + en + ')(?: *· *| +))'
+  const personal = prefix('个人|自己的|我的', 'personal|my'), account = prefix('登录账号', 'account')
+  const pass = prefix('试用(?:模型)?', 'trial(?: model)?')
+  const deep = names('Deep *Seek(?: *Flash)?', 'deepseek'), gemini = names('Gemini(?: *Helium)?', 'gemini'), kimi = names('Kimi', 'kimi')
+  const sol = names('GPT[- ]?6[.]2(?: *Sol)?|GPT *Sol|Sol', 'openai', 'gpt-6.2-sol')
+  const astra = names('GPT[- ]?6[.]3(?: *Astra)?|GPT *Astra|Astra', 'gpt-6.3-astra')
+  const ds = own.find(v => v.id === 'deepseek'), login = route('deepseek')?.provider === 'deepseek-account'
+  model('deepseek', deep)
+  model('deepseek-official', personal + deep, login ? undefined : ds)
+  model('deepseek-account', account + deep, login ? ds : undefined)
+  model('gemini', personal + '?' + gemini, own.find(v => v.id === 'gemini'))
+  model('kimi', personal + '?' + kimi, own.find(v => v.id === 'kimi'))
+  model('custom', personal + '?(?:自填模型|自定义模型|自己填的模型|custom model)', custom)
+  model('openai', personal + '(?:GPT|' + sol + ')', own.find(v => v.id === 'openai'))
   model('gpt', 'GPT')
   model('sol', sol)
-  model('trial', '试用(?:模型| *GPT)?|trial(?: model| GPT)?')
-  model('unsupported', '(?:个人|我的|自己的|personal |my ) *' + astra + '|(?:试用|trial ) *(?:Gemini|Kimi|Deep *Seek)')
+  model('trial', '试用(?:模型)?|trial(?: model)?|' + pass + 'GPT')
+  model('unsupported', personal + astra + '|' + pass + '(?:' + [deep, gemini, kimi].join('|') + ')'
+    + '|' + account + '(?:' + [gemini, kimi, sol, astra, 'GPT'].join('|') + ')')
   add('model', '切换模型|换模型|switch models?|change model')
-  model('gpt-6.2-sol', '(?:试用(?:模型)?|trial ) *' + sol + '|' + sol + ' *(?:试用|trial)', trialRows[0])
-  model('gpt-6.3-astra', '(?:(?:试用(?:模型)?|trial ) *)?' + astra + '|' + astra + ' *(?:试用|trial)', trialRows[1])
+  model('gpt-6.2-sol', pass + sol + '|' + sol + '(?: *试用| +trial)', trialRows[0])
+  model('gpt-6.3-astra', pass + '?' + astra + '|' + astra + '(?: *试用| +trial)', trialRows[1])
   for (const pet of [true, false]) {
     const key = pet ? 'pet.' : 'bar.', zh = pet ? '(?:蓝铃|桌宠)' : '(?:悬浮条|悬浮窗|(?:极简)?胶囊|小窗)', en = pet ? '(?:pet|bluebell)' : '(?:bar|panel|capsule)'
     const target = '(?:把 *)?(?:Deepfall *)?' + zh + ' *', subject = '(?:the )?(?:Deepfall )?' + en
