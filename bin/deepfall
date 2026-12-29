@@ -97,6 +97,12 @@ protect() {
   done
 }
 saved() { plutil -extract "$1" raw -o - "$plist" 2>/dev/null || :; }
+# A deleted domain may still be readable as an empty dictionary.
+empty_preferences() (
+  set -o pipefail
+  empty=$("$@" | /usr/bin/xmllint --nonet --xpath 'boolean(/plist/dict[not(*)])' -) || exit 1
+  [ "$empty" = true ]
+) 2>/dev/null
 office="$HOME/.local/share/deepfall/office-venv"
 own_office() {
   [ "$venv" = "$office" ] && private_path "$office" && [ ! -L "$office.part" ]
@@ -267,7 +273,8 @@ uninstall|uninstall-app)
   [ -n "$HOME" ] && [ "$HOME" != / ] && private_path "$plist" || exit 1
   if [ "$2" = --all ]; then
     # Custom homes and hosts (including old login items) may be shared.
-    for path in "$root/cwd" "$root/home/profiles" "$root/没做好的" "$root/skins" "$office" "$office.part"; do
+    prefs="$HOME/Library/Preferences/app.deepfall.panel.plist"
+    for path in "$prefs" "$root/cwd" "$root/home/profiles" "$root/没做好的" "$root/skins" "$office" "$office.part"; do
       private_path "$path" || exit 1
     done
     # A fresh terminal need not have inherited the paths in the login item.
@@ -303,7 +310,10 @@ uninstall|uninstall-app)
     done
     [ "$keys" = ok ] || exit 1
     defaults delete app.deepfall.panel 2>/dev/null
-    defaults read app.deepfall.panel >/dev/null 2>&1 && exit 1
+    empty_preferences defaults export app.deepfall.panel - || exit 1
+    # defaults also exports an empty dictionary for an unreadable backing file.
+    [ -x "${prefs%/*}" ] || exit 1
+    [ ! -e "$prefs" ] || empty_preferences plutil -convert xml1 -o - "$prefs" || exit 1
     launchctl enable "$domain/$label" 2>/dev/null || exit 1
     clear_data || exit 1
   fi
