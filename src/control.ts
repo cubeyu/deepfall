@@ -756,7 +756,7 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
     const { fault, wait: after } = faultOf(failure)
     if (fault === 'away') step.away ??= from
     else delete step.away
-    return { ...chunk, reason: { kind: 'error', failure: { ...failure, ...fault === 'rate' && { code: 'RATE_LIMIT', ...after && { providerRetryAfterMs: after } }, ...fault === 'quota' && { code: 'QUOTA' }, ...(fault === 'model' || fault === 'size' && failure.code === 'RATE_LIMIT') && { code: 'INVALID_REQUEST' }, ...step.away && Date.now() - step.away > reach && { code: 'UNREACHABLE' } } } }
+    return { ...chunk, reason: { kind: 'error', failure: { ...failure, ...fault === 'rate' && { code: 'RATE_LIMIT', ...after && { providerRetryAfterMs: after } }, ...fault === 'quota' && { code: 'QUOTA' }, ...(fault === 'model' || fault === 'budget' || fault === 'size' && failure.code === 'RATE_LIMIT') && { code: 'INVALID_REQUEST' }, ...step.away && Date.now() - step.away > reach && { code: 'UNREACHABLE' } } } }
   }
   // A failed task in the user's words: the vendor's own reason where it gave one.
   const failed = (agent: Agent, error?: LlmFailure) => {

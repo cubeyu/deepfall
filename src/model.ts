@@ -127,9 +127,9 @@ export function level(vendor: Vendor | undefined, picked: Thinking) {
 
 // What a vendor's refusal means, from its own words: DSH's codes take Google's per-minute limit for an empty account and
 // Kimi's used-up membership for a rate limit, and only read a wait from headers, where Google writes it in the body.
-export type Fault = 'key' | 'region' | 'quota' | 'rate' | 'size' | 'denied' | 'away' | 'quiet' | 'ended' | 'stopped' | 'today' | 'paused' | 'model'
+export type Fault = 'key' | 'region' | 'quota' | 'rate' | 'size' | 'denied' | 'away' | 'quiet' | 'ended' | 'stopped' | 'today' | 'paused' | 'model' | 'budget'
 // The relay's own codes. Its trial_request, a request it cannot read, has nothing to tell the user.
-const refusals: Record<string, Fault> = { trial_model: 'model', trial_pass: 'key', trial_spent: 'quota', trial_busy: 'rate', trial_too_long: 'size', trial_upstream: 'quiet',
+const refusals: Record<string, Fault> = { trial_model: 'model', trial_budget: 'budget', trial_pass: 'key', trial_spent: 'quota', trial_busy: 'rate', trial_too_long: 'size', trial_upstream: 'quiet',
   trial_ended: 'ended', trial_stopped: 'stopped', trial_today: 'today', trial_paused: 'paused' }
 export function faultOf({ message, code, status, providerRetryAfterMs }: LlmFailure): { fault?: Fault, wait?: number } {
   const says = (words: RegExp) => words.test(message)
@@ -154,6 +154,7 @@ export function faultOf({ message, code, status, providerRetryAfterMs }: LlmFail
 const lasting = (ms: number) => ms <= 90_000 ? tr('{数} 秒', { 数: Math.ceil(ms / 1000) }) : ms <= 90 * 60_000 ? tr('{数} 分钟', { 数: Math.ceil(ms / 60_000) }) : tr('{数} 小时', { 数: Math.ceil(ms / 3_600_000) })
 // The trial has no account, balance or key of the user's own to look at.
 const onTrial: Record<Fault, string> = {
+  budget: '剩余额度不够这次 Astra 请求。请缩短对话，或在设置里切换到 Sol。',
   model: '所选试用模型暂时不可用。请在设置里切换试用模型，或稍后再试。',
   key: '试用要重新验证一下，在设置里再填一次邀请码。',
   region: '你所在的地区用不了试用，可以填自己的 Key。',
