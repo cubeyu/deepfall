@@ -529,27 +529,43 @@ namespace Deepfall
                 return;
             }
             var root = System.IO.Path.Combine(Paths.Local, "Deepfall");
-            try { Cleanup.CheckWorkspace(root); }
+            try { CheckRemoval(installed, root); }
+            catch (System.IO.FileNotFoundException) { Say($"无法确认安装和卸载程序的位置。未清理，请检查后重试。"); return; }
             catch (Exception) { Say($"目录有重叠、链接或无法访问。未清理，请检查后重试。"); return; }
             Program.AfterExit = () => ClearLocal(installed, root);
             panel.Quit();
         }
+        static string? CheckRemoval(bool installed, string root)
+        {
+            string? updater = null;
+            if (installed)
+            {
+                var app = Velopack.Locators.VelopackLocator.Current;
+                var exe = System.IO.Path.Combine(Paths.InstallRoot, "current", "Deepfall.exe");
+                updater = System.IO.Path.Combine(Paths.InstallRoot, "Update.exe");
+                if (!Autostart.Installed || app.IsPortable || app.AppId != Paths.PackId ||
+                    !string.Equals(app.RootAppDir, Paths.InstallRoot, StringComparison.OrdinalIgnoreCase) ||
+                    !string.Equals(app.UpdateExePath, updater, StringComparison.OrdinalIgnoreCase) ||
+                    !System.IO.File.Exists(exe) || !System.IO.File.Exists(updater))
+                    throw new System.IO.FileNotFoundException();
+                Cleanup.Check(exe);
+                Cleanup.Check(updater);
+            }
+            Cleanup.CheckWorkspace(root, installed);
+            return updater;
+        }
         static void ClearLocal(bool installed, string root)
         {
-            var updater = System.IO.Path.Combine(Paths.InstallRoot, "Update.exe");
             try
             {
-                if (installed)
-                {
-                    Cleanup.Check(updater);
-                    if (!System.IO.File.Exists(updater)) { MessageBox.Show(Lang.Of("找不到卸载程序，请重新安装后再试。"), "Deepfall"); return; }
-                }
+                // A protected folder may have changed while the background service exited.
+                var updater = CheckRemoval(installed, root);
                 // An in-use file must not prevent independent credential removal.
                 bool keys = true;
                 foreach (var m in Maker.All.Append(Maker.Trial).Distinct())
                     keys &= Native.DeleteSecret(m.Target) & Native.Absent(m.Target);
                 bool clean;
-                try { clean = Cleanup.Clear(root); }
+                try { clean = Cleanup.Clear(root, installed); }
                 finally { if (!installed) Autostart.KeepLegacyOff(); }
                 if (!keys) throw new System.IO.IOException();
                 if (installed)
@@ -558,7 +574,7 @@ namespace Deepfall
                     if (Autostart.On) throw new System.IO.IOException();
                 }
                 if (!clean) MessageBox.Show(Lang.Of("数据文件夹里仍有文档或无法确认归属的文件。"), "Deepfall");
-                if (installed && Process.Start(new ProcessStartInfo(updater, "--uninstall") { UseShellExecute = false }) == null)
+                if (updater != null && Process.Start(new ProcessStartInfo(updater, "--uninstall") { UseShellExecute = false }) == null)
                     throw new System.IO.IOException();
             }
             catch (Exception)

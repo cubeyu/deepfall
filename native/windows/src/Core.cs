@@ -122,13 +122,26 @@ namespace Deepfall
             b = b.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
             return a.StartsWith(b, StringComparison.OrdinalIgnoreCase) || b.StartsWith(a, StringComparison.OrdinalIgnoreCase);
         }
-        public static void CheckWorkspace(string root)
+        public static void CheckWorkspace(string root, bool installed)
         {
             if (!Path.IsPathRooted(root)) throw new IOException("Missing local data folder");
             // A junction here may point back into the very logs or components we would remove.
             Check(Path.Combine(root, "Data", "cwd"));
+            var targets = new List<string> { Path.GetFullPath(root) };
+            if (installed)
+            {
+                // Velopack removes both of these after the app clears its own data.
+                Check(Paths.InstallRoot);
+                targets.Add(Paths.InstallRoot);
+                var temp = Path.Combine(Path.GetTempPath(), "velopack_" + Paths.PackId);
+                Check(temp);
+                if (Attributes(temp) is FileAttributes attr)
+                {
+                    if (!attr.HasFlag(FileAttributes.Directory)) throw new IOException("Invalid uninstall folder");
+                    targets.Add(temp);
+                }
+            }
             // The daily DSH and a custom Office folder are never owned by this install.
-            string? finalRoot = null;
             var office = Environment.GetEnvironmentVariable("DEEPFALL_OFFICE_VENV");
             var daily = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".dsh");
             foreach (var path in new[] { daily, Environment.GetEnvironmentVariable("DAILY_DSH_HOME"),
@@ -140,14 +153,16 @@ namespace Deepfall
                 // Missing optional folder under a reachable parent. A broken link
                 // still has attributes and must resolve before we can proceed.
                 if (attr == null && Directory.Exists(Path.GetDirectoryName(folder))) continue;
-                if ((attr & FileAttributes.Directory) != FileAttributes.Directory || Overlap(folder, Path.GetFullPath(root)) ||
-                    Overlap(Native.FinalDirectory(folder), finalRoot ??= Native.FinalDirectory(root)))
-                    throw new IOException("Shared folder");
+                if ((attr & FileAttributes.Directory) != FileAttributes.Directory) throw new IOException("Inaccessible folder");
+                var finalFolder = Native.FinalDirectory(folder);
+                foreach (var target in targets)
+                    if (Overlap(folder, target) || Overlap(finalFolder, Native.FinalDirectory(target)))
+                        throw new IOException("Shared folder");
             }
         }
-        public static bool Clear(string root)
+        public static bool Clear(string root, bool installed)
         {
-            CheckWorkspace(root);
+            CheckWorkspace(root, installed);
             var data = Path.Combine(root, "Data");
             var home = Path.Combine(data, "home");
             var profiles = Path.Combine(home, "profiles");
