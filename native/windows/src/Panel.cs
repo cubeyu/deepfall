@@ -423,6 +423,12 @@ namespace Deepfall
             Say($"{line}");
             if (composing || input.Text.Length != 0) OpenText(line);
         }
+        void RememberLine(string text)
+        {
+            history.Remove(text);
+            history.Add(text);
+            if (history.Count > 50) history.RemoveAt(0);
+        }
         void Submit(string text, bool spoken, string? origin = null)
         {
             if (!spoken && DirectChoice(text, false)) return;
@@ -434,9 +440,7 @@ namespace Deepfall
             notice = null;
             if (!spoken || voice?.Draft == true) CancelVoice();
             if (!spoken) { input.Clear(); browsing = -1; }
-            history.Remove(text);
-            history.Add(text);
-            if (history.Count > 50) history.RemoveAt(0);
+            RememberLine(text);
             record = null;
             submitted = true;
             Render();
@@ -573,7 +577,11 @@ namespace Deepfall
                 case "error": answered = true; if (m["connecting"]?.Value<bool>() == true) phase = "off"; ShowReply(text, true); break;
                 case "unsent":
                     if (input.Text.Length == 0 && !composing) { input.Text = text; Say($"这句没发出去，还在输入框里。", true); }
-                    else Say($"上一句没发出去，清空后按上键找回。", true);
+                    else
+                    {
+                        if ((bool?)m["combined"] == true) { RememberLine(text); browsing = -1; }
+                        Say($"上一句没发出去，清空后按上键找回。", true);
+                    }
                     break;
                 case "voice":
                     if (pending == null || (string?)m["id"] != pending || voice == null || !IsVisible) return;

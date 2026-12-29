@@ -524,20 +524,44 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
     agent.followup(message)
   }
 
-  function submit(s: Control, text: string, at: number) {
-    checkReady(s.agent)
-    s.asked = at
-    delete s.deadline
-    delete s.stopped
-    if (s.view.phase !== 'ready') show(s, 'ready', tr('已停稳，准备重新查看目标。'))
-    const message = createUserMessage({source: {kind: 'user'}, content: [{ type: 'text', text }]})
-    s.sent = { id: message.id, text }
-    s.agent.followup(message)
+  // One handoff for an idle task and a redirect. Even a redirect takes its text only after draining.
+  type Handoff = (send: (line: string) => void) => void
+  function submit(s: Control, at: number, handoff: Handoff, redirect = false) {
+    try {
+      checkReady(s.agent)
+      handoff(text => {
+        const prior = redirect ? s.returned : undefined
+        const message = createUserMessage({
+          source: { kind: 'user' },
+          content: [
+            ...redirect ? [{ type: 'text' as const, text: (prior ? '原要求（只作上下文，不重放输入）：' + prior + '\n' : '') + '用户改口，原任务不取消：先重读目标窗口，有意外结果就停下报告，否则按改动调整后接着做完。改动为\n' }] : [],
+            { type: 'text', text },
+          ],
+        })
+        if (redirect) {
+          s.redirectId = message.id
+          delete s.returned
+        } else {
+          s.asked = at
+          delete s.deadline
+          delete s.stopped
+        }
+        s.sent = { id: message.id, text: prior ? prior + '\n改口：' + text : text }
+        if (s.view.phase !== 'ready') show(s, 'ready', tr('已停稳，准备重新查看目标。'))
+        s.agent.followup(message)
+      })
+    } catch (error) {
+      if (s.next && s.view.phase === 'paused') {
+        delete s.next
+        show(s, 'paused', s.view.detail, s.view.alert)
+      }
+      throw error
+    }
     return status(s.agent)
   }
 
   // at: when the host received the instruction, the base of its "today" even if the first step starts after midnight.
-  async function command(agent: Agent, action: string, text?: string, at = Date.now(), only = false): Promise<Status> {
+  async function command(agent: Agent, action: string, text?: string, at = Date.now(), only = false, handoff: Handoff = send => send(text ?? '')): Promise<Status> {
     if (action === 'start') {
       if (current) throw new Error(tr('另一边还开着电脑操作，先把那边关掉。'))
       checkReady(agent)
@@ -559,7 +583,7 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
     }
     if (action === 'submit' && s.view.phase === 'ready') {
       if (!text?.trim()) throw Error(tr('请输入操作要求。'))
-      return submit(s, text, at)
+      return submit(s, at, handoff)
     }
     if (action === 'submit') action = 'redirect'
     if (action === 'resume') {
@@ -598,23 +622,7 @@ export function installControl(ctx: Context, names: () => ReadonlyMap<string, st
       // Only this still-current Stop may end a pause, after its wake is accounted for.
       if (agent.status === 'idle' && !queued(agent) && !s.sent && !s.next && !s.yieldId && !s.continuation)
         show(s, 'ready', tr('随时开始'))
-    } else if (action === 'redirect') {
-      if (!continues(agent)) return submit(s, request, at)
-      checkReady(agent)
-      const prior = s.returned
-      const message = createUserMessage({
-        source: { kind: 'user' },
-        content: [
-          { type: 'text', text: (prior ? '原要求（只作上下文，不重放输入）：' + prior + '\n' : '') + '用户改口，原任务不取消：先重读目标窗口，有意外结果就停下报告，否则按改动调整后接着做完。改动为\n' },
-          { type: 'text', text: request },
-        ],
-      })
-      s.redirectId = message.id
-      s.sent = { id: message.id, text: prior ? prior + '\n改口：' + request : request }
-      delete s.returned
-      show(s, 'ready', tr('已停稳，准备重新查看目标。'))
-      agent.followup(message)
-    }
+    } else if (action === 'redirect') return submit(s, at, handoff, continues(agent))
     return status(agent)
   }
 
